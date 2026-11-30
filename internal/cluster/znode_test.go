@@ -65,3 +65,22 @@ func TestParseCacheNode(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeZooKeeperAddress(t *testing.T) {
+	tests := []struct {
+		name    string
+		address string
+		want    string
+	}{
+		{name: "different order maps to the same ensemble", address: "192.0.2.12:2181,192.0.2.11:2181", want: "192.0.2.11:2181,192.0.2.12:2181"},
+		{name: "spaces around servers are trimmed", address: " 192.0.2.12:2181 , 192.0.2.11:2181", want: "192.0.2.11:2181,192.0.2.12:2181"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := normalizeZooKeeperAddress(test.address); got != test.want {
+				t.Errorf("normalizeZooKeeperAddress(%q) = %q, want %q", test.address, got, test.want)
+			}
+		})
+	}
+}
