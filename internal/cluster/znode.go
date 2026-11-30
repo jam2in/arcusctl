@@ -3,7 +3,10 @@ package cluster
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"path"
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/go-zookeeper/zk"
@@ -161,6 +164,14 @@ func readCacheList(
 	}
 	defer conn.Close()
 
+	return readCacheListWith(conn, topo, edition)
+}
+
+func readCacheListWith(
+	conn *zk.Conn,
+	topo *topology.ClusterTopology,
+	edition topology.ClusterEdition,
+) (cacheList, error) {
 	list, err := readCacheNodes(conn, topo.ServiceCode, edition)
 	if err != nil {
 		return cacheList{}, fmt.Errorf(
@@ -259,4 +270,103 @@ func parseCacheNode(
 	node.Address = address
 
 	return node, nil
+}
+
+func readRegisteredServices(
+	conn *zk.Conn,
+	zkAddress string,
+) ([]registeredService, error) {
+	var services []registeredService
+
+	editions := []topology.ClusterEdition{
+		topology.CommunityEdition,
+		topology.EnterpriseEdition,
+	}
+
+	for _, edition := range editions {
+		base := path.Join(rootForEdition(edition), internal.ZPATH_CACHE_LIST)
+
+		serviceCodes, _, err := conn.Children(base)
+		if errors.Is(err, zk.ErrNoNode) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf(
+				"read children of %s from ZooKeeper %s: %w",
+				base, zkAddress, err,
+			)
+		}
+		sort.Strings(serviceCodes)
+
+		for _, serviceCode := range serviceCodes {
+			zpath := path.Join(base, serviceCode)
+
+			nodes, _, err := conn.Children(zpath)
+			if errors.Is(err, zk.ErrNoNode) {
+				continue
+			}
+			if err != nil {
+				return nil, fmt.Errorf(
+					"read children of %s from ZooKeeper %s: %w",
+					zpath, zkAddress, err,
+				)
+			}
+
+			services = append(services, registeredService{
+				ServiceCode: serviceCode,
+				Edition:     edition,
+				Joined:      len(nodes),
+			})
+		}
+	}
+
+	return services, nil
+}
+
+// zkConnections shares one ZooKeeper connection per ensemble,
+// so clusters that use the same ensemble are read over a single session.
+type zkConnections struct {
+	conns map[string]*zk.Conn
+}
+
+func newZKConnections() *zkConnections {
+	return &zkConnections{conns: make(map[string]*zk.Conn)}
+}
+
+func (c *zkConnections) get(zkAddress string) (*zk.Conn, error) {
+	ensemble := normalizeZooKeeperAddress(zkAddress)
+	if conn, ok := c.conns[ensemble]; ok {
+		return conn, nil
+	}
+
+	conn, err := internal.ConnectZooKeeper(ensemble)
+	if err != nil {
+		return nil, fmt.Errorf(
+			"connect to ZooKeeper %s; check ensemble connectivity: %w",
+			ensemble, err,
+		)
+	}
+
+	c.conns[ensemble] = conn
+	return conn, nil
+}
+
+func (c *zkConnections) ensembles() []string {
+	return slices.Sorted(maps.Keys(c.conns))
+}
+
+func (c *zkConnections) closeAll() {
+	for _, conn := range c.conns {
+		conn.Close()
+	}
+}
+
+func normalizeZooKeeperAddress(zkAddress string) string {
+	servers := strings.Split(zkAddress, ",")
+	for i, server := range servers {
+		servers[i] = strings.TrimSpace(server)
+	}
+	sort.Strings(servers)
+
+	return strings.Join(servers, ",")
 }

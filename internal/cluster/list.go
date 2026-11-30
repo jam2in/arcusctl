@@ -2,12 +2,11 @@ package cluster
 
 import (
 	"fmt"
+	"io"
 	"os"
-	"strconv"
 	"text/tabwriter"
 
 	"github.com/jam2in/arcusctl/internal/store"
-	"github.com/jam2in/arcusctl/internal/topology"
 )
 
 func List() error {
@@ -17,38 +16,136 @@ func List() error {
 	}
 
 	if len(serviceCodes) == 0 {
-		fmt.Println("No Arcus cluster found.")
+		fmt.Println("No Arcus cluster deployed on this machine.")
 		return nil
 	}
 
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "SERVICECODE\tVERSION\tEDITION\tNODES\tGROUPS\tDEPLOYED_AT")
+	conns := newZKConnections()
+	defer conns.closeAll()
+
+	summaries, serviceWarnings := summarizeDeployedClusters(serviceCodes, conns)
+
+	notDeployed, ensembleWarnings := checkNotDeployedServices(serviceCodes, conns)
+	serviceWarnings = append(serviceWarnings, notDeployed...)
+
+	return printClusterList(os.Stdout, summaries, ensembleWarnings, serviceWarnings)
+}
+
+func summarizeDeployedClusters(
+	serviceCodes []string,
+	conns *zkConnections,
+) ([]clusterSummary, []serviceWarning) {
+	var summaries []clusterSummary
+	var warnings []serviceWarning
 
 	for _, serviceCode := range serviceCodes {
-		meta, err := store.LoadClusterMeta(serviceCode)
+		summary, messages := getClusterSummary(serviceCode, conns)
+
+		summaries = append(summaries, summary)
+		if len(messages) > 0 {
+			warnings = append(warnings, serviceWarning{
+				ServiceCode: serviceCode,
+				Messages:    messages,
+			})
+		}
+	}
+
+	return summaries, warnings
+}
+
+func getClusterSummary(
+	serviceCode string,
+	conns *zkConnections,
+) (clusterSummary, []string) {
+	meta, topo, edition, err := loadCluster(serviceCode)
+	if err != nil {
+		message := fmt.Sprintf("cannot load deployment record: %v", err)
+		return noMetadataClusterSummary(serviceCode), []string{message}
+	}
+
+	conn, err := conns.get(topo.ZooKeeper)
+	if err != nil {
+		return summarizeCluster(meta, topo, edition, cacheList{}, err)
+	}
+
+	list, cacheListErr := readCacheListWith(conn, topo, edition)
+	return summarizeCluster(meta, topo, edition, list, cacheListErr)
+}
+
+func noMetadataClusterSummary(serviceCode string) clusterSummary {
+	return clusterSummary{
+		ServiceCode: serviceCode,
+		Edition:     "<error>",
+		Nodes:       "-",
+		Groups:      "-",
+		DeployedAt:  "-",
+	}
+}
+
+func checkNotDeployedServices(
+	serviceCodes []string,
+	conns *zkConnections,
+) ([]serviceWarning, []string) {
+	deployed := make(map[string]bool, len(serviceCodes))
+	for _, serviceCode := range serviceCodes {
+		deployed[serviceCode] = true
+	}
+
+	var serviceWarnings []serviceWarning
+	var ensembleWarnings []string
+	for _, ensemble := range conns.ensembles() {
+		registered, err := readRegisteredServices(conns.conns[ensemble], ensemble)
 		if err != nil {
-			fmt.Fprintf(w, "%s\t<error>\t\t\t\t%v\n", serviceCode, err)
+			ensembleWarnings = append(ensembleWarnings, fmt.Sprintf(
+				"cannot check service codes not deployed by arcusctl: %v", err,
+			))
 			continue
 		}
+		serviceWarnings = append(serviceWarnings, notDeployedServiceWarnings(ensemble, registered, deployed)...)
+	}
 
-		edition := "<unknown>"
-		servers := 0
-		groups := "-"
-		if topo, err := store.LoadClusterTopology(serviceCode); err == nil {
-			servers = len(topo.Servers)
-			if e, err := topo.Edition(); err == nil {
-				edition = string(e)
-				if e == topology.EnterpriseEdition {
-					groups = strconv.Itoa(topo.GroupCount())
-				}
-			}
-		}
+	return serviceWarnings, ensembleWarnings
+}
 
-		fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\n",
-			serviceCode, meta.Version, edition, servers, groups,
-			meta.DeployedAt.Format("2006-01-02 15:04:05"),
+func printClusterList(
+	out io.Writer,
+	summaries []clusterSummary,
+	ensembleWarnings []string,
+	serviceWarnings []serviceWarning,
+) error {
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "SERVICECODE\tEDITION\tNODES\tGROUPS\tDEPLOYED_AT")
+
+	for _, summary := range summaries {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
+			summary.ServiceCode,
+			summary.Edition,
+			summary.Nodes,
+			summary.Groups,
+			summary.DeployedAt,
 		)
 	}
 
-	return w.Flush()
+	if err := w.Flush(); err != nil {
+		return err
+	}
+
+	if len(ensembleWarnings) == 0 && len(serviceWarnings) == 0 {
+		return nil
+	}
+
+	fmt.Fprintln(out, "\nWarnings:")
+
+	for _, warning := range ensembleWarnings {
+		fmt.Fprintf(out, "  - %s\n", warning)
+	}
+
+	for _, warning := range serviceWarnings {
+		fmt.Fprintf(out, "  %s:\n", warning.ServiceCode)
+		for _, message := range warning.Messages {
+			fmt.Fprintf(out, "    - %s\n", message)
+		}
+	}
+
+	return nil
 }
