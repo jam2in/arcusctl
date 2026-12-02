@@ -1,39 +1,71 @@
 package zk
 
 import (
+	"errors"
 	"fmt"
-
-	"github.com/jam2in/arcusctl/internal/ssh"
-	"github.com/jam2in/arcusctl/internal/topology"
+	"io"
+	"os"
+	"text/tabwriter"
 )
 
 func Status(ensembleName string) error {
-	meta, topo, err := loadEnsemble(ensembleName)
+	_, topo, err := loadEnsemble(ensembleName)
 	if err != nil {
 		return err
 	}
 
-	fmt.Printf("Ensemble: %s (version: %s)\n\n", meta.Name, meta.Version)
+	members, membershipErr := readMembership(topo.Servers)
+	probes := probeServers(topo.Servers)
 
-	for _, server := range topo.Servers {
-		fmt.Printf("=== %s (myid=%d) ===\n", server.Host(), server.MyID)
-		if err := statusServer(server, topo.Path, topo.Name, meta.Version); err != nil {
-			fmt.Printf(" error: %v\n", err)
+	ensembleStatus := checkEnsemble(
+		topo.Servers,
+		members,
+		membershipErr,
+		probes,
+	)
+
+	return errors.Join(
+		membershipErr,
+		printEnsembleStatus(os.Stdout, topo.Name, ensembleStatus),
+	)
+}
+
+func printEnsembleStatus(
+	out io.Writer,
+	ensembleName string,
+	status ensembleStatus,
+) error {
+	fmt.Fprintf(out, "ZooKeeper ensemble %q\n", ensembleName)
+	if status.MembershipFound {
+		fmt.Fprintf(out, "Servers: %d/%d healthy\n\n", status.Healthy, len(status.Servers))
+	} else {
+		fmt.Fprintf(out, "Servers: unknown/%d healthy\n\n", len(status.Servers))
+	}
+
+	w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(w, "MYID\tADDRESS\tVERSION\tMODE\tCONNECTIONS")
+	for _, server := range status.Servers {
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n",
+			server.MyID,
+			server.Address,
+			server.Version,
+			server.Mode,
+			server.Connections,
+		)
+	}
+	if err := w.Flush(); err != nil {
+		return fmt.Errorf("print ZooKeeper status table: %w", err)
+	}
+
+	if len(status.Warnings) > 0 {
+		fmt.Fprintln(out, "\nWarnings:")
+		for _, warning := range status.Warnings {
+			fmt.Fprintf(out, "  myid=%d (%s):\n", warning.MyID, warning.Address)
+			for _, message := range warning.Messages {
+				fmt.Fprintf(out, "    - %s\n", message)
+			}
 		}
-		fmt.Println()
 	}
 
 	return nil
-}
-
-func statusServer(
-	server topology.ZKServer,
-	topoPath string,
-	ensembleName string,
-	version string,
-) error {
-	scriptPath := zkServerScript(topoPath, version)
-	configPath := zkConfigPath(topoPath, ensembleName, server.MyID)
-	cmd := fmt.Sprintf("%s status %s", scriptPath, configPath)
-	return ssh.Run(server.Host(), cmd)
 }
