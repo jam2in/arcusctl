@@ -112,9 +112,3 @@ internal/            모든 실제 로직. cmd/에서 로직을 구현하지 않
 
 `docs/` 아래에 커맨드별 가이드가 있다. 사용자에게 보이는 플래그나 YAML 스키마를 바꾸면 해당 문서와 `zk-sample-topology.yml` /
 `cluster-sample-topology.yml`도 같이 갱신한다.
-
-## 코드 리뷰
-
-PR 리뷰 규칙은 [`.github/REVIEW.md`](.github/REVIEW.md)에 있다.
-`.github/workflows/claude-code-review.yml`이 PR마다 이 파일을 읽어 리뷰한다. 리뷰 기준을 바꾸고 싶으면 워크플로가 아니라 `REVIEW.md`
-를 수정한다.
