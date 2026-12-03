@@ -343,6 +343,161 @@ arcusctl zk stop my-ensemble --node 2
 
 전체 앙상블을 중지하던 중 오류가 발생하면 일부 ZooKeeper 서버가 계속 실행 중일 수 있습니다. `status`로 전체 상태를 확인한 후 다시 중지하세요.
 
+## `zk scale-out`
+
+> [!NOTE]
+> 구현 전 인터페이스 초안입니다. 세부 동작과 출력 형식은 구현 과정에서 바뀔 수 있습니다.
+
+운영 중인 ZooKeeper 앙상블에 서버를 추가합니다.
+
+### 명령 형식
+
+```sh
+arcusctl zk scale-out <ensemble-name> <scale-out.yml>
+```
+
+- `<scale-out.yml>`에는 추가할 ZooKeeper 서버만 작성합니다.
+- 추가할 서버는 `deploy` 때 사용한 버전으로 설치합니다.
+- 에디터로 편집하는 대신 파일을 인자로 받습니다. 실패했을 때 같은 파일로 다시 실행할 수 있고, 스크립트에서도 사용할 수 있습니다.
+
+### 입력 파일
+
+```yaml
+servers:
+  - myid: 4
+    address: 192.0.2.14:2181:2888:3888
+
+  - myid: 5
+    address: 192.0.2.15:2181:2888:3888
+    config:
+      dataLogDir: /data/zookeeper/txlog-5
+```
+
+- `servers[]`의 필드는 [기본 필드](#기본-필드)와 같습니다.
+- `path`와 `globalConfig`는 작성하지 않습니다. `deploy` 때 저장한 토폴로지의 값을 사용합니다.
+- 서버별 `config`는 `deploy`와 같은 규칙으로 `globalConfig`에 병합됩니다. 자세한 규칙은 [ZooKeeper 설정](#zookeeper-설정)을 참고하세요.
+- 기존 서버와 `myid` 또는 `address`가 겹치면 오류로 처리합니다. 단, 이미 추가가 완료된 서버와 내용이 완전히 같으면 건너뜁니다.
+
+### 실행 예시
+
+```sh
+arcusctl zk scale-out my-ensemble zk-scale-out.yml
+```
+
+적용하기 전에 추가할 서버와 설치 경로를 다음과 같이 출력하고 진행 여부를 확인합니다.
+이미 추가가 완료된 서버는 `skip`으로 표시합니다.
+
+```text
+ZooKeeper ensemble "my-ensemble" will be scaled out (version: 3.5.9)
+
+MYID  HOST        PORTS           DIRECTORIES                       ACTION
+
+4     192.0.2.14  2181/2888/3888  /home/arcus/apps/zookeeper/3.5.9  add
+5     192.0.2.15  2181/2888/3888  /home/arcus/apps/zookeeper/3.5.9  add
+
+Attention:
+  1. If the topology is not what you expected, check your yaml file.
+  2. Please confirm there is no port/directory conflicts in same host.
+Proceed with scale-out? (y/N):
+```
+
+### 동작 순서
+
+사용자가 승인하면 다음 순서로 진행합니다.
+
+```text
+대상 원격 장비 전체에 바이너리 설치 -> 서버별로 순차 진행
+```
+
+- 바이너리는 서버를 시작하기 전에 모든 대상 원격 장비에 먼저 설치합니다. `<path>/<version>/bin/zkServer.sh`가 이미 있으면 재사용합니다.
+- 설치가 하나라도 실패하면 앙상블 상태를 변경하지 않은 채 종료합니다.
+- 각 서버는 다음 순서로 추가합니다.
+
+  ```text
+  설정·데이터 디렉터리 생성 -> 서버 시작 -> reconfig add -> 토폴로지 반영
+  ```
+
+- 서버 하나의 모든 단계가 완료되면 운영 장비의 `topology.yml`과 `meta.yml`에 반영합니다.
+- 작업이 끝나면, 이 앙상블을 사용하는 캐시 서버의 ZooKeeper 앙상블 주소를 갱신해야 한다는 안내를 출력합니다.
+
+### 실패 시 확인
+
+> [!WARNING]
+> 추가 중 오류가 발생해도 완료된 작업은 자동으로 롤백되지 않습니다.
+
+어느 단계에서든 실패하면 추가 작업을 중단하고 완료·실패·미처리 서버를 출력합니다.
+원인을 해결한 뒤 같은 명령을 같은 파일로 다시 실행하세요. 토폴로지에 반영된 서버는 건너뛰고, 나머지 서버의 작업을 이어서 수행합니다.
+각 단계는 이미 완료된 경우 건너뛰도록 동작합니다.
+
+## `zk scale-in`
+
+> [!NOTE]
+> 구현 전 인터페이스 초안입니다. 세부 동작과 출력 형식은 구현 과정에서 바뀔 수 있습니다.
+
+운영 중인 ZooKeeper 앙상블에서 서버를 제거합니다.
+
+### 명령 형식
+
+```sh
+arcusctl zk scale-in <ensemble-name> --node <myid>[,...] [--purge]
+```
+
+- `--node`는 필수이며, 제거할 서버의 `myid`를 지정합니다. 여러 서버를 지정할 때는 쉼표로 구분합니다.
+- 제거한 뒤에도 과반수가 유지되어야 합니다. 현재 서버 수를 `N`이라 할 때 `N - 제거 수 ≥ ⌊N/2⌋ + 1`을 만족하지 않으면 아무 작업도 하지 않고 종료합니다.
+  - 예를 들어 3대로 구성된 앙상블에서는 1대까지, 5대로 구성된 앙상블에서는 2대까지 한 번에 제거할 수 있습니다.
+- `--purge` 옵션을 지정하면 제거한 서버의 설정과 데이터도 삭제합니다.
+  - 같은 원격 장비의 다른 ZooKeeper 서버가 `<path>/<version>`을 사용하지 않으면 설치 디렉터리도 삭제합니다.
+- 접근할 수 없는 원격 장비의 서버를 강제로 제거하는 옵션은 제공하지 않습니다.
+
+### 실행 예시
+
+```sh
+arcusctl zk scale-in my-ensemble --node 5
+arcusctl zk scale-in my-ensemble --node 4,5 --purge
+```
+
+적용하기 전에 제거할 서버를 다음과 같이 출력하고 진행 여부를 확인합니다.
+
+```text
+ZooKeeper ensemble "my-ensemble" will be scaled in (servers: 5 -> 4)
+
+MYID  HOST        PORTS           ACTION
+5     192.0.2.15  2181/2888/3888  remove
+
+Proceed with scale-in? (y/N):
+```
+
+### 동작 순서
+
+- 시작하기 전에 모든 대상 원격 장비에 SSH로 접근할 수 있는지 확인합니다. 접근할 수 없으면 앙상블 상태를 변경하지 않은 채 종료합니다.
+- 각 서버는 다음 순서로 제거합니다.
+
+  ```text
+  reconfig remove -> 서버 중지 -> (--purge) 설정·데이터 삭제 -> 토폴로지 반영
+  ```
+
+- 서버 하나의 모든 단계가 완료되면 운영 장비의 `topology.yml`과 `meta.yml`에 반영합니다.
+- 작업이 끝나면, 이 앙상블을 사용하는 캐시 서버의 ZooKeeper 앙상블 주소를 갱신해야 한다는 안내를 출력합니다.
+
+`--purge`로 원격 장비에서 제거되는 경로는 다음과 같습니다.
+
+```text
+<path>/conf/<ensemble-name>/zk<myid>
+<dataDir>/zk<myid>
+<dataLogDir>/zk<myid>
+<path>/<version>    # 같은 원격 장비의 다른 ZooKeeper 서버가 사용하지 않는 경우
+```
+
+`--purge` 없이 제거하면 원격 장비에 설정과 데이터가 남습니다. 제거한 서버는 더 이상 arcusctl이 관리하지 않으므로, 남은 파일은 직접 정리해야 합니다.
+
+### 실패 시 확인
+
+> [!WARNING]
+> 제거 중 오류가 발생해도 완료된 작업은 자동으로 롤백되지 않습니다.
+
+어느 단계에서든 실패하면 추가 작업을 중단하고 완료·실패·미처리 서버를 출력합니다.
+원인을 해결한 뒤 남은 서버만 지정해 다시 실행하세요.
+
 ## `zk delete`
 
 ZooKeeper 앙상블을 삭제합니다.
