@@ -416,6 +416,257 @@ Enterprise 클러스터는 `slave`를 먼저 중지한 뒤 `master`를 중지합
 
 실행 중 오류가 발생하면 일부 캐시 서버가 계속 실행 중일 수 있습니다. `status`로 전체 상태를 확인한 후 다시 중지하세요.
 
+## `cluster scale-out`
+
+> [!NOTE]
+> 구현 전 인터페이스 초안입니다. 세부 동작과 출력 형식은 구현 과정에서 바뀔 수 있습니다.
+> 캐시 서버별로 버전을 관리하는 `cluster upgrade` 인터페이스를 전제로 합니다.
+
+운영 중인 Arcus 클러스터에 특정 캐시 서버를 추가합니다.
+
+### 명령 형식
+
+```sh
+arcusctl cluster scale-out <servicecode> <scale-out.yml>
+```
+
+- `<scale-out.yml>`에는 추가할 캐시 서버만 작성합니다.
+- 추가할 캐시 서버는 기존 캐시 서버와 같은 버전으로 설치합니다.
+  - 기존 캐시 서버의 버전이 서로 다르면(단계적 업그레이드 도중 등) 사용할 버전을 정할 수 없으므로 오류로 처리합니다. `cluster upgrade`로 모든 캐시 서버의 버전을 맞춘 뒤 다시 실행하세요.
+- 에디터로 편집하는 대신 파일을 인자로 받습니다. 실패했을 때 같은 파일로 다시 실행할 수 있고, 스크립트에서도 사용할 수 있습니다.
+
+### 입력 파일
+
+#### Community
+
+```yaml
+servers:
+  - address: 192.0.2.24:11211
+
+  - address: 192.0.2.25:11211
+    config:
+      options: "-m 128 -v"
+```
+
+#### Enterprise
+
+```yaml
+servers:
+  - address: 192.0.2.25:11211
+    group:
+      name: g3
+      role: master
+      port: 33533
+
+  - address: 192.0.2.26:11211
+    group:
+      name: g3
+      role: slave
+      port: 33533
+```
+
+Enterprise 클러스터는 replication group 단위로만 추가할 수 있습니다.
+
+- 새 group만 추가할 수 있습니다. 기존 group에 캐시 서버를 추가할 수 없습니다.
+- 새 group에는 [Group 필드](#group-필드)의 규칙이 그대로 적용됩니다.
+
+두 edition에 공통으로 다음 규칙이 적용됩니다.
+
+- `servers[]`의 필드는 [기본 필드](#기본-필드)와 같습니다.
+- `servicecode`, `path`, `zookeeper`, `globalConfig`는 작성하지 않습니다. `deploy` 때 저장한 토폴로지의 값을 사용합니다.
+- 서버별 `config.options`는 `deploy`와 같이 `globalConfig.options`에 추가해 적용합니다.
+- 기존 클러스터와 edition이 다른 캐시 서버는 추가할 수 없습니다.
+- 기존 캐시 서버와 `address`가 겹치거나 기존 group과 이름이 겹치면 오류로 처리합니다. 단, 이미 추가가 완료된 캐시 서버나 group과 내용이 완전히 같으면 건너뜁니다.
+
+### 실행 예시
+
+적용하기 전에 추가할 캐시 서버와 설치 경로를 출력하고 진행 여부를 확인합니다.
+이미 추가가 완료된 캐시 서버나 group은 `skip`으로 표시합니다.
+
+#### Community
+
+```sh
+arcusctl cluster scale-out my-cluster community-scale-out.yml
+```
+
+```text
+Arcus cluster "my-cluster" will be scaled out (edition: community, version: 1.16.1)
+
+ADDRESS           DIRECTORY                                ACTION
+
+192.0.2.24:11211  /home/arcus/apps/arcus-memcached/1.16.1  add
+192.0.2.25:11211  /home/arcus/apps/arcus-memcached/1.16.1  add
+
+Attention:
+  1. If the topology is not what you expected, check your yaml file.
+  2. Please confirm there is no port/directory conflicts in same host.
+Proceed with scale-out? (y/N):
+```
+
+#### Enterprise
+
+```sh
+arcusctl cluster scale-out my-repl-cluster enterprise-scale-out.yml
+```
+
+```text
+Arcus cluster "my-repl-cluster" will be scaled out (edition: enterprise, version: 0.12.1-E)
+
+GROUP  ROLE    ADDRESS           DIRECTORY                                  ACTION
+
+g3     master  192.0.2.25:11211  /home/arcus/apps/arcus-memcached/0.12.1-E  add
+g3     slave   192.0.2.26:11211  /home/arcus/apps/arcus-memcached/0.12.1-E  add
+
+Attention:
+  1. If the topology is not what you expected, check your yaml file.
+  2. Please confirm there is no port/directory conflicts in same host.
+Proceed with scale-out? (y/N):
+```
+
+### 동작 순서
+
+사용자가 승인하면 다음 순서로 진행합니다.
+
+```text
+대상 원격 장비 전체에 바이너리 설치 -> 캐시 서버(Community) 또는 group(Enterprise)별로 순차 진행
+```
+
+- 바이너리는 캐시 서버를 시작하기 전에 모든 대상 원격 장비에 먼저 설치합니다. 빌드는 `deploy`와 같이 원격 장비마다 한 번만 수행하고, `<path>/<version>/bin/memcached`가 이미 있으면 재사용합니다.
+- 설치가 하나라도 실패하면 클러스터 상태를 변경하지 않은 채 종료합니다.
+- Community 클러스터의 각 캐시 서버는 다음 순서로 추가합니다.
+
+  ```text
+  ZNode 등록 -> 캐시 서버 시작 -> 클러스터 편입 확인(cache_list) -> 토폴로지 반영
+  ```
+
+- Enterprise 클러스터의 각 group은 다음 순서로 추가합니다.
+
+  ```text
+  ZNode 등록 -> master 시작 -> slave 시작 -> 클러스터 편입 및 복제 상태(SYNC_RUN) 확인 -> 토폴로지 반영
+  ```
+
+- 캐시 서버(Community) 또는 group(Enterprise) 하나의 모든 단계가 완료되면 운영 장비의 `topology.yml`과 `meta.yml`에 반영합니다.
+
+등록하는 ZNode는 `deploy`와 같습니다. 자세한 내용은 [ZooKeeper 등록](#zookeeper-등록)을 참고하세요.
+
+```text
+/arcus/cache_server_mapping/<host>:<port>/<servicecode>                                            # Community
+/arcus_repl/cache_server_mapping/<host>:<port>/<servicecode>^<group-name>^<host>:<replication-port>  # Enterprise
+/arcus_repl/group_list/<servicecode>/<group-name>                                                  # Enterprise
+```
+
+> [!CAUTION]
+> 캐시 서버나 group을 추가하면 key가 재분배되어 캐시 미스가 발생합니다.
+> 여러 대상을 지정하면 대상 사이에 대기 없이 연달아 처리합니다.
+> 실서비스 환경에서는 하나씩 추가하고, 상태를 확인하면서 일정 시간(예: 5분) 간격을 두는 것을 권장합니다.
+
+### 실패 시 확인
+
+> [!WARNING]
+> 추가 중 오류가 발생해도 완료된 작업은 자동으로 롤백되지 않습니다.
+
+어느 단계에서든 실패하면 추가 작업을 중단하고 완료·실패·미처리 대상을 출력합니다.
+원인을 해결한 뒤 같은 명령을 같은 파일로 다시 실행하세요. 토폴로지에 반영된 캐시 서버나 group은 건너뛰고, 나머지 대상의 작업을 이어서 수행합니다.
+각 단계는 이미 완료된 경우 건너뛰도록 동작합니다.
+
+## `cluster scale-in`
+
+> [!NOTE]
+> 구현 전 인터페이스 초안입니다. 세부 동작과 출력 형식은 구현 과정에서 바뀔 수 있습니다.
+
+운영 중인 Arcus 클러스터에서 캐시 서버를 제거합니다.
+
+### 명령 형식
+
+```sh
+arcusctl cluster scale-in <servicecode> <target> [--purge]
+```
+
+```text
+<target>: --node <host>:<port>[,...] | --group <group-name>[,...]
+```
+
+- `<target>`은 필수이며, `cluster upgrade`와 같은 방식으로 지정합니다.
+  - Community 클러스터는 `--node`만 사용할 수 있습니다.
+  - Enterprise 클러스터는 `--group`만 사용할 수 있습니다. replication group 단위로만 제거할 수 있습니다.
+  - 여러 대상을 지정할 때는 쉼표로 구분하며, 나열한 순서대로 제거합니다.
+- `--all`은 제공하지 않습니다. 모든 캐시 서버나 group을 지정하면 오류로 처리합니다. 클러스터 전체를 제거하려면 `delete`를 사용하세요.
+- `--purge` 옵션을 지정하면, 제거한 캐시 서버가 사용하던 `<path>/<version>`도 삭제합니다. 단, 같은 원격 장비의 다른 캐시 서버가 사용하지 않는 경우에만 삭제합니다. 다른 클러스터의 캐시 서버도 확인 대상에 포함됩니다.
+- 접근할 수 없는 원격 장비의 캐시 서버를 강제로 제거하는 옵션은 제공하지 않습니다.
+
+### 실행 예시
+
+적용하기 전에 제거할 캐시 서버를 출력하고 진행 여부를 확인합니다.
+
+#### Community
+
+```sh
+arcusctl cluster scale-in my-cluster --node 192.0.2.23:11211
+arcusctl cluster scale-in my-cluster --node 192.0.2.22:11211,192.0.2.23:11211 --purge
+```
+
+```text
+Arcus cluster "my-cluster" will be scaled in (edition: community)
+
+ADDRESS           ACTION
+192.0.2.23:11211  remove
+
+Proceed with scale-in? (y/N):
+```
+
+#### Enterprise
+
+```sh
+arcusctl cluster scale-in my-repl-cluster --group g2
+```
+
+```text
+Arcus cluster "my-repl-cluster" will be scaled in (edition: enterprise)
+
+GROUP  ROLE    ADDRESS           ACTION
+g2     master  192.0.2.23:11211  remove
+g2     slave   192.0.2.24:11211  remove
+
+Proceed with scale-in? (y/N):
+```
+
+### 동작 순서
+
+- 시작하기 전에 모든 대상 원격 장비에 SSH로 접근할 수 있는지 확인합니다. 접근할 수 없으면 클러스터 상태를 변경하지 않은 채 종료합니다.
+- Community 클러스터의 각 캐시 서버는 다음 순서로 제거합니다.
+
+  ```text
+  캐시 서버 중지 -> 클러스터 제외 확인(cache_list) -> ZNode 제거 -> (--purge) 설치 디렉터리 삭제 -> 토폴로지 반영
+  ```
+
+- Enterprise 클러스터의 각 group은 다음 순서로 제거합니다.
+
+  ```text
+  slave 중지 -> master 중지 -> 클러스터 제외 확인(cache_list, group_list) -> ZNode 제거 -> (--purge) 설치 디렉터리 삭제 -> 토폴로지 반영
+  ```
+
+- 캐시 서버(Community) 또는 group(Enterprise) 하나의 모든 단계가 완료되면 운영 장비의 `topology.yml`과 `meta.yml`에 반영합니다.
+
+제거하는 ZNode는 다음과 같습니다. `<root>`는 Community 클러스터의 `/arcus` 또는 Enterprise 클러스터의 `/arcus_repl`을 의미합니다.
+
+```text
+<root>/cache_server_mapping/<host>:<port>
+/arcus_repl/group_list/<servicecode>/<group-name>    # Enterprise
+```
+
+> [!CAUTION]
+> 캐시 서버나 group을 제거하면 key가 재분배되어 캐시 미스가 발생합니다.
+> 여러 대상을 지정하면 대상 사이에 대기 없이 연달아 처리합니다.
+> 실서비스 환경에서는 하나씩 제거하고, 상태를 확인하면서 일정 시간(예: 5분) 간격을 두는 것을 권장합니다.
+
+### 실패 시 확인
+
+> [!WARNING]
+> 제거 중 오류가 발생해도 완료된 작업은 자동으로 롤백되지 않습니다.
+
+어느 단계에서든 실패하면 추가 작업을 중단하고 완료·실패·미처리 대상을 출력합니다.
+원인을 해결한 뒤 남은 대상만 지정해 다시 실행하세요.
+
 ## `cluster delete`
 
 Arcus 클러스터를 삭제합니다.
