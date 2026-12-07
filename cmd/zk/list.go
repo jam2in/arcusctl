@@ -7,11 +7,9 @@ import (
 
 var listCmd = &cobra.Command{
 	Use:   "list",
-	Short: "List ZooKeeper ensembles",
+	Short: "List deployed ZooKeeper ensembles",
 	Args:  cobra.NoArgs,
-	Run: func(cmd *cobra.Command, args []string) {
-		if err := zk.List(); err != nil {
-			panic(err)
-		}
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return zk.List()
 	},
 }

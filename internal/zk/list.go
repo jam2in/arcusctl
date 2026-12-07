@@ -2,6 +2,7 @@ package zk
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"text/tabwriter"
 
@@ -15,19 +16,80 @@ func List() error {
 	}
 
 	if len(names) == 0 {
-		fmt.Println("No ZooKeeper ensemble found.")
+		fmt.Println("No ZooKeeper ensemble deployed on this machine.")
 		return nil
 	}
 
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tVERSION\tDEPLOYED AT")
+	var summaries []ensembleSummary
+	var warnings []ensembleWarning
 	for _, name := range names {
-		meta, err := store.LoadZKMeta(name)
-		if err != nil {
-			fmt.Fprintf(w, "%s\t<error>\t%v\n", name, err)
-			continue
+		summary, messages := getEnsembleSummary(name)
+
+		summaries = append(summaries, summary)
+		if len(messages) > 0 {
+			warnings = append(warnings, ensembleWarning{
+				Name:     name,
+				Messages: messages,
+			})
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\n", meta.Name, meta.Version, meta.DeployedAt.Format("2006-01-02 15:04:05"))
 	}
-	return w.Flush()
+
+	return printEnsembleList(os.Stdout, summaries, warnings)
+}
+
+func getEnsembleSummary(name string) (ensembleSummary, []string) {
+	meta, topo, err := loadEnsemble(name)
+	if err != nil {
+		message := fmt.Sprintf("cannot load deployment record: %v", err)
+		return noMetadataEnsembleSummary(name), []string{message}
+	}
+
+	members, membershipErr := readMembership(topo.Servers)
+
+	var probes []serverProbe
+	if membershipErr == nil {
+		probes = probeServers(topo.Servers)
+	}
+	return summarizeEnsemble(meta, topo.Servers, members, membershipErr, probes)
+}
+
+func noMetadataEnsembleSummary(name string) ensembleSummary {
+	return ensembleSummary{
+		Name:       name,
+		Servers:    "-",
+		DeployedAt: "-",
+	}
+}
+
+func printEnsembleList(
+	out io.Writer,
+	summaries []ensembleSummary,
+	warnings []ensembleWarning,
+) error {
+	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "NAME\tSERVERS\tDEPLOYED_AT")
+	for _, summary := range summaries {
+		fmt.Fprintf(w, "%s\t%s\t%s\n",
+			summary.Name,
+			summary.Servers,
+			summary.DeployedAt,
+		)
+	}
+	if err := w.Flush(); err != nil {
+		return fmt.Errorf("print ZooKeeper list table: %w", err)
+	}
+
+	if len(warnings) == 0 {
+		return nil
+	}
+
+	fmt.Fprintln(out, "\nWarnings:")
+	for _, warning := range warnings {
+		fmt.Fprintf(out, "  %s:\n", warning.Name)
+		for _, message := range warning.Messages {
+			fmt.Fprintf(out, "    - %s\n", message)
+		}
+	}
+
+	return nil
 }
