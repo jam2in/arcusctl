@@ -23,7 +23,7 @@ func Stop(serviceCode string, nodeAddress string, groupName string) error {
 	total := len(targets)
 	for i, server := range targets {
 		fmt.Printf("[%d/%d] %s: stopping...\n", i+1, total, server.Address)
-		if err := stopServer(server, topo.Path, meta.Version); err != nil {
+		if err := stopServer(server, topo.Path, meta.NodeVersions[server.Address]); err != nil {
 			return err
 		}
 	}

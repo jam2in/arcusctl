@@ -22,9 +22,9 @@ type ZKMeta struct {
 }
 
 type ClusterMeta struct {
-	ServiceCode string    `yaml:"servicecode"`
-	Version     string    `yaml:"version"`
-	DeployedAt  time.Time `yaml:"deployed_at"`
+	ServiceCode  string            `yaml:"servicecode"`
+	NodeVersions map[string]string `yaml:"node_versions"`
+	DeployedAt   time.Time         `yaml:"deployed_at"`
 }
 
 func SaveZK(ensembleName string, version string, topologyData []byte) error {
@@ -108,27 +108,41 @@ func ListZK() ([]string, error) {
 	return names, nil
 }
 
-func SaveCluster(serviceCode string, version string, topologyData []byte) error {
+func SaveCluster(
+	serviceCode string,
+	nodeVersions map[string]string,
+	topologyData []byte,
+) error {
 	dir := clusterDir(serviceCode)
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return err
 	}
 
 	meta := ClusterMeta{
-		ServiceCode: serviceCode,
-		Version:     version,
-		DeployedAt:  time.Now(),
+		ServiceCode:  serviceCode,
+		NodeVersions: nodeVersions,
+		DeployedAt:   time.Now(),
 	}
-	metaData, err := yaml.Marshal(meta)
-	if err != nil {
-		return err
-	}
-
-	if err := os.WriteFile(filepath.Join(dir, metaYML), metaData, 0644); err != nil {
+	if err := SaveClusterMeta(&meta); err != nil {
 		return err
 	}
 
 	return os.WriteFile(filepath.Join(dir, topologyYML), topologyData, 0644)
+}
+
+func SaveClusterMeta(meta *ClusterMeta) error {
+	data, err := yaml.Marshal(meta)
+	if err != nil {
+		return err
+	}
+
+	metaPath := filepath.Join(clusterDir(meta.ServiceCode), metaYML)
+	tmpPath := metaPath + ".tmp"
+	if err := os.WriteFile(tmpPath, data, 0644); err != nil {
+		return err
+	}
+
+	return os.Rename(tmpPath, metaPath)
 }
 
 func DeleteCluster(serviceCode string) error {

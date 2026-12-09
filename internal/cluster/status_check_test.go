@@ -30,12 +30,15 @@ func TestCheckCluster(t *testing.T) {
 		want         clusterStatus
 	}{
 		{
-			name:    "healthy nodes preserve topology order and actual versions",
-			servers: []topology.CacheServer{{Address: second}, {Address: first}},
+			name:    "probe identities and order determine rows independently of topology order",
+			servers: []topology.CacheServer{{Address: first}, {Address: second}},
 			list: cacheList{Nodes: map[string]cacheNode{
 				first: {Address: first}, second: {Address: second},
 			}},
-			probes: []cacheProbe{{Version: "1.17.0"}, {Version: "1.16.1"}},
+			probes: []cacheProbe{
+				{Server: topology.CacheServer{Address: second}, Version: "1.17.0"},
+				{Server: topology.CacheServer{Address: first}, Version: "1.16.1"},
+			},
 			want: clusterStatus{
 				CacheListFound: true,
 				Healthy:        2,
@@ -48,7 +51,7 @@ func TestCheckCluster(t *testing.T) {
 		{
 			name:    "responding but unjoined node is not healthy",
 			servers: []topology.CacheServer{{Address: first}},
-			probes:  []cacheProbe{{Version: "1.16.1"}},
+			probes:  []cacheProbe{{Server: topology.CacheServer{Address: first}, Version: "1.16.1"}},
 			want: clusterStatus{
 				CacheListFound: true,
 				Nodes: []nodeStatus{
@@ -65,7 +68,7 @@ func TestCheckCluster(t *testing.T) {
 			list: cacheList{Nodes: map[string]cacheNode{
 				first: {Address: first},
 			}},
-			probes: []cacheProbe{{Err: io.EOF}},
+			probes: []cacheProbe{{Server: topology.CacheServer{Address: first}, Err: io.EOF}},
 			want: clusterStatus{
 				CacheListFound: true,
 				Nodes: []nodeStatus{
@@ -79,7 +82,7 @@ func TestCheckCluster(t *testing.T) {
 		{
 			name:    "unresponsive and unjoined node remains in the table",
 			servers: []topology.CacheServer{{Address: first}},
-			probes:  []cacheProbe{{Err: io.EOF}},
+			probes:  []cacheProbe{{Server: topology.CacheServer{Address: first}, Err: io.EOF}},
 			want: clusterStatus{
 				CacheListFound: true,
 				Nodes: []nodeStatus{
@@ -94,7 +97,7 @@ func TestCheckCluster(t *testing.T) {
 			name:    "missing service znode is known absence rather than a query failure",
 			servers: []topology.CacheServer{{Address: first}},
 			list:    cacheList{Unregistered: true},
-			probes:  []cacheProbe{{Version: "1.16.1"}},
+			probes:  []cacheProbe{{Server: topology.CacheServer{Address: first}, Version: "1.16.1"}},
 			want: clusterStatus{
 				CacheListFound: true,
 				Nodes: []nodeStatus{
@@ -112,7 +115,7 @@ func TestCheckCluster(t *testing.T) {
 			name:         "cache list query failure preserves community probe results",
 			servers:      []topology.CacheServer{{Address: first}},
 			cacheListErr: cacheListErr,
-			probes:       []cacheProbe{{Version: "1.16.1"}},
+			probes:       []cacheProbe{{Server: topology.CacheServer{Address: first}, Version: "1.16.1"}},
 			want: clusterStatus{
 				Nodes: []nodeStatus{
 					{Address: first, Group: "-", Role: "-", Version: "1.16.1", ZK: "unknown"},
@@ -129,7 +132,7 @@ func TestCheckCluster(t *testing.T) {
 				second: {Address: second, Group: "g2", Role: "master"},
 			}},
 			cacheListErr: cacheListErr,
-			probes:       []cacheProbe{{Version: "0.12.1-E"}},
+			probes:       []cacheProbe{{Server: grouped(first, "g1", "master"), Version: "0.12.1-E"}},
 			want: clusterStatus{
 				Nodes: []nodeStatus{
 					{Address: first, Group: "unknown", Role: "unknown", Version: "0.12.1-E", ZK: "unknown"},
@@ -142,7 +145,7 @@ func TestCheckCluster(t *testing.T) {
 				{Address: first, Group: &topology.GroupInfo{Name: "g1", Role: "slave"}},
 			},
 			list:   cacheList{Nodes: map[string]cacheNode{}},
-			probes: []cacheProbe{{Err: io.EOF}},
+			probes: []cacheProbe{{Server: grouped(first, "g1", "slave"), Err: io.EOF}},
 			want: clusterStatus{
 				CacheListFound: true,
 				Nodes: []nodeStatus{
@@ -159,7 +162,7 @@ func TestCheckCluster(t *testing.T) {
 			list: cacheList{Nodes: map[string]cacheNode{
 				third: {Address: third}, first: {Address: first}, second: {Address: second},
 			}},
-			probes: []cacheProbe{{Version: "1.16.1"}},
+			probes: []cacheProbe{{Server: topology.CacheServer{Address: first}, Version: "1.16.1"}},
 			want: clusterStatus{
 				CacheListFound: true,
 				Healthy:        1,
@@ -182,7 +185,10 @@ func TestCheckCluster(t *testing.T) {
 				first:  {Address: first, Group: "g2", Role: "slave"},
 				second: {Address: second, Group: "g2", Role: "master"},
 			}},
-			probes: []cacheProbe{{Version: "0.12.1-E"}, {Version: "0.12.1-E"}},
+			probes: []cacheProbe{
+				{Server: grouped(first, "g2", "master"), Version: "0.12.1-E"},
+				{Server: grouped(second, "g2", "slave"), Version: "0.12.1-E"},
+			},
 			want: clusterStatus{
 				CacheListFound: true,
 				Healthy:        2,
@@ -202,7 +208,10 @@ func TestCheckCluster(t *testing.T) {
 			list: cacheList{Nodes: map[string]cacheNode{
 				third: {Address: third}, first: {Address: first}, second: {Address: second},
 			}},
-			probes: []cacheProbe{{Err: io.EOF}, {Err: io.EOF}},
+			probes: []cacheProbe{
+				{Server: topology.CacheServer{Address: second}, Err: io.EOF},
+				{Server: topology.CacheServer{Address: first}, Err: io.EOF},
+			},
 			want: clusterStatus{
 				CacheListFound: true,
 				Nodes: []nodeStatus{
@@ -225,7 +234,7 @@ func TestCheckCluster(t *testing.T) {
 				first:  {Address: first, Group: "g1", Role: "master"},
 				second: {Address: second, Group: "g2", Role: "slave"},
 			}},
-			probes: []cacheProbe{{Version: "0.12.1-E"}},
+			probes: []cacheProbe{{Server: grouped(first, "g1", "master"), Version: "0.12.1-E"}},
 			want: clusterStatus{
 				CacheListFound: true,
 				Healthy:        1,

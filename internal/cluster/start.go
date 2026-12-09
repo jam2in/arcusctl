@@ -27,7 +27,7 @@ func Start(serviceCode string, nodeAddress string, groupName string) error {
 	total := len(targets)
 	for i, server := range targets {
 		fmt.Printf("[%d/%d] %s: starting...\n", i+1, total, server.Address)
-		if err := startServer(server, topo, meta.Version); err != nil {
+		if err := startServer(server, topo, meta.NodeVersions[server.Address]); err != nil {
 			return err
 		}
 	}

@@ -13,6 +13,7 @@ import (
 )
 
 type cacheProbe struct {
+	Server  topology.CacheServer
 	Version string
 	Err     error
 }
@@ -139,6 +140,7 @@ func distinctHosts(
 	return hosts
 }
 
+// probeCacheServers returns one result per server in input order, including failures.
 func probeCacheServers(
 	servers []topology.CacheServer,
 ) []cacheProbe {
@@ -148,8 +150,12 @@ func probeCacheServers(
 
 	for i, server := range servers {
 		wg.Go(func() {
-			results[i].Version, results[i].Err =
-				probeCacheVersion(server)
+			version, err := probeCacheVersion(server)
+			results[i] = cacheProbe{
+				Server:  server,
+				Version: version,
+				Err:     err,
+			}
 		})
 	}
 

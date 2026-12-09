@@ -1,6 +1,8 @@
 package cluster
 
 import (
+	"slices"
+
 	"github.com/jam2in/arcusctl/internal/store"
 	"github.com/jam2in/arcusctl/internal/topology"
 )
@@ -29,8 +31,25 @@ func loadCluster(serviceCode string) (
 	return meta, topo, edition, nil
 }
 
-// sharingCluster return, for each host, the service code of another cluster
-// installed there from same path and version.
+func currentInstallPathOnHost(
+	topo *topology.ClusterTopology,
+	nodeVersions map[string]string,
+	host string,
+) []string {
+	var paths []string
+	for _, server := range topo.Servers {
+		if server.Host() != host {
+			continue
+		}
+
+		installPath := memcachedInstallPath(topo.Path, nodeVersions[server.Address])
+		if !slices.Contains(paths, installPath) {
+			paths = append(paths, installPath)
+		}
+	}
+	return paths
+}
+
 func sharingCluster(
 	serviceCode string,
 	installPath string,
@@ -46,34 +65,15 @@ func sharingCluster(
 			continue
 		}
 
-		meta, err := store.LoadClusterMeta(other)
+		meta, topo, _, err := loadCluster(other)
 		if err != nil {
 			continue
 		}
 
-		topo, err := store.LoadClusterTopology(other)
-		if err != nil {
-			continue
-		}
-
-		otherInstallPath := memcachedInstallPath(topo.Path, meta.Version)
-		if installPath == otherInstallPath &&
-			hasServerOn(topo.Servers, host) {
+		if slices.Contains(currentInstallPathOnHost(topo, meta.NodeVersions, host), installPath) {
 			return other, nil
 		}
 	}
 
 	return "", nil
-}
-
-func hasServerOn(
-	cacheServers []topology.CacheServer,
-	host string,
-) bool {
-	for _, server := range cacheServers {
-		if server.Host() == host {
-			return true
-		}
-	}
-	return false
 }

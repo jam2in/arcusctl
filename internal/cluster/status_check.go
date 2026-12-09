@@ -46,20 +46,21 @@ func checkCluster(
 		)}
 	}
 
-	for i, server := range topo.Servers {
+	for _, probe := range probes {
+		server := probe.Server
 		node := buildNodeStatus(
-			server, list, status.CacheListFound, probes[i],
+			server, list, status.CacheListFound, probe,
 		)
 
 		status.Nodes = append(status.Nodes, node)
-		if messages := nodeWarningMessages(server, node, probes[i]); len(messages) > 0 {
+		if messages := nodeWarningMessages(server, node, probe); len(messages) > 0 {
 			status.NodeWarnings = append(status.NodeWarnings, nodeWarning{
 				Address:  server.Address,
 				Messages: messages,
 			})
 		}
 
-		if probes[i].Err == nil && node.ZK == "joined" {
+		if probe.Err == nil && node.ZK == "joined" {
 			status.Healthy++
 		}
 	}
