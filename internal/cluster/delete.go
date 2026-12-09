@@ -17,7 +17,7 @@ func Delete(serviceCode string, purge bool) error {
 		return err
 	}
 
-	if err := verifyAllStopped(topo, meta.Version); err != nil {
+	if err := verifyAllStopped(topo, meta.NodeVersions); err != nil {
 		return err
 	}
 
@@ -34,7 +34,7 @@ func Delete(serviceCode string, purge bool) error {
 	// If user specified --purge, remove the installation directories on each server.
 	// If the installation directory is shared with another cluster, it will not be removed.
 	if purge {
-		if err := removeInstallationDirs(serviceCode, topo, meta.Version); err != nil {
+		if err := removeInstallationDirs(serviceCode, topo, meta.NodeVersions); err != nil {
 			return err
 		}
 	}
@@ -50,27 +50,27 @@ func Delete(serviceCode string, purge bool) error {
 func removeInstallationDirs(
 	serviceCode string,
 	topo *topology.ClusterTopology,
-	version string,
+	nodeVersions map[string]string,
 ) error {
-	installPath := memcachedInstallPath(topo.Path, version)
-
 	for _, host := range distinctHosts(topo.Servers) {
-		other, err := sharingCluster(serviceCode, installPath, host)
-		if err != nil {
-			return err
-		}
+		for _, installPath := range currentInstallPathOnHost(topo, nodeVersions, host) {
+			other, err := sharingCluster(serviceCode, installPath, host)
+			if err != nil {
+				return err
+			}
 
-		if other != "" {
-			fmt.Printf(
-				"Skip removing directory on %s: install path is shared with cluster %q\n",
-				host, other,
-			)
-			continue
-		}
+			if other != "" {
+				fmt.Printf(
+					"Skip removing %s on %s: install path is shared with cluster %q\n",
+					installPath, host, other,
+				)
+				continue
+			}
 
-		fmt.Printf("Removing files on %s...\n", host)
-		if err := ssh.Run(host, fmt.Sprintf(removeCommandTemplate, installPath)); err != nil {
-			return fmt.Errorf("remove files on %s: %w", host, err)
+			fmt.Printf("Removing %s on %s...\n", installPath, host)
+			if err := ssh.Run(host, fmt.Sprintf(removeCommandTemplate, installPath)); err != nil {
+				return fmt.Errorf("remove %s on %s: %w", installPath, host, err)
+			}
 		}
 	}
 
@@ -79,10 +79,10 @@ func removeInstallationDirs(
 
 func verifyAllStopped(
 	topo *topology.ClusterTopology,
-	version string,
+	nodeVersions map[string]string,
 ) error {
 	for _, server := range topo.Servers {
-		pidFile := pidFilePath(server.Address, topo.Path, version)
+		pidFile := pidFilePath(server.Address, topo.Path, nodeVersions[server.Address])
 		cmd := processRunningCommand(pidFile)
 		if err := ssh.Run(server.Host(), cmd); err == nil {
 			return fmt.Errorf(

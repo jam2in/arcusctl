@@ -27,7 +27,7 @@ func Deploy(version string, topoPath string) error {
 		return err
 	}
 
-	installed, err := installServers(topo, version, localTarPath, edition)
+	installed, err := installServers(topo.Servers, topo.Path, version, localTarPath, edition)
 	if err != nil {
 		printRecoveryGuide(topo, installed, version, edition)
 		return err
@@ -38,7 +38,12 @@ func Deploy(version string, topoPath string) error {
 		return fmt.Errorf("register ZNodes in ZooKeeper: %w", err)
 	}
 
-	if err := store.SaveCluster(topo.ServiceCode, version, topologyBytes); err != nil {
+	nodeVersions := make(map[string]string, len(topo.Servers))
+	for _, server := range topo.Servers {
+		nodeVersions[server.Address] = version
+	}
+
+	if err := store.SaveCluster(topo.ServiceCode, nodeVersions, topologyBytes); err != nil {
 		printRecoveryGuide(topo, installed, version, edition)
 		return fmt.Errorf("save metadata: %w", err)
 	}
