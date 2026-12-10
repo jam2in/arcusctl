@@ -3,6 +3,7 @@ package internal
 import (
 	"bufio"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"strings"
@@ -15,8 +16,17 @@ import (
 )
 
 func ConnectZooKeeper(addr string) (*zk.Conn, error) {
-	conn, _, err := zk.Connect(strings.Split(addr, ","), time.Second,
-		zk.WithLogInfo(Flags.Verbose))
+	var logger zk.Logger = log.New(io.Discard, "", 0)
+	if Flags.Verbose {
+		logger = zk.DefaultLogger
+	}
+
+	conn, _, err := zk.Connect(
+		strings.Split(addr, ","),
+		time.Second,
+		zk.WithLogInfo(Flags.Verbose),
+		zk.WithLogger(logger),
+	)
 	return conn, err
 }
 

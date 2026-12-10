@@ -30,6 +30,7 @@ func buildConfig(server topology.ZKServer, topo *topology.ZKTopology) string {
 
 	sb.WriteString("standaloneEnabled=false\n")
 	sb.WriteString("reconfigEnabled=true\n")
+	sb.WriteString("skipACL=yes\n")
 	sb.WriteString("4lw.commands.whitelist=*\n")
 
 	for k, v := range cfg.Properties {

@@ -44,8 +44,48 @@ version=0
 	if err != nil {
 		t.Fatalf("parseMembershipConfig() error: %v", err)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("parseMembershipConfig() = %+v, want %+v", got, want)
+	if !reflect.DeepEqual(got.Members, want) {
+		t.Errorf("parseMembershipConfig() members = %+v, want %+v", got.Members, want)
+	}
+	if got.Version != 0 {
+		t.Errorf("parseMembershipConfig() version = %d, want 0", got.Version)
+	}
+}
+
+func TestParseMembershipConfigVersion(t *testing.T) {
+	const server = "server.1=10.0.0.1:2888:3888:participant;0.0.0.0:2181\n"
+
+	tests := []struct {
+		name        string
+		input       string
+		wantVersion int64
+		wantErr     bool
+	}{
+		{name: "hexadecimal digits", input: server + "version=100000004\n", wantVersion: 0x100000004},
+		{name: "letters are hexadecimal", input: server + "version=1a2f\n", wantVersion: 0x1a2f},
+		{name: "before servers", input: "version=10\n" + server, wantVersion: 0x10},
+		{name: "surrounding spaces", input: server + "version = 7 \n", wantVersion: 7},
+		{name: "missing", input: server, wantErr: true},
+		{name: "not hexadecimal", input: server + "version=xyz\n", wantErr: true},
+		{name: "empty value", input: server + "version=\n", wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseMembershipConfig(tt.input)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got %+v", got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseMembershipConfig() error: %v", err)
+			}
+			if got.Version != tt.wantVersion {
+				t.Errorf("Version = %#x, want %#x", got.Version, tt.wantVersion)
+			}
+		})
 	}
 }
 
@@ -63,7 +103,7 @@ func TestParseMembershipConfigIDs(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			input := tt.key + "=10.0.0.1:2888:3888:participant;0.0.0.0:2181\n"
+			input := tt.key + "=10.0.0.1:2888:3888:participant;0.0.0.0:2181\nversion=0\n"
 
 			got, err := parseMembershipConfig(input)
 			if tt.wantErr {
@@ -76,11 +116,11 @@ func TestParseMembershipConfigIDs(t *testing.T) {
 				t.Fatalf("parseMembershipConfig() error: %v", err)
 			}
 
-			member, ok := got[tt.wantID]
-			if !ok || len(got) != 1 || member.MyID != tt.wantID {
+			member, ok := got.Members[tt.wantID]
+			if !ok || len(got.Members) != 1 || member.MyID != tt.wantID {
 				t.Errorf(
 					"got members %+v, want one member with ID %d",
-					got, tt.wantID,
+					got.Members, tt.wantID,
 				)
 			}
 		})
@@ -125,8 +165,8 @@ func TestParseMembershipConfigErrors(t *testing.T) {
 			if err == nil {
 				t.Fatal("expected error")
 			}
-			if got != nil {
-				t.Errorf("got partial membership %+v, want nil", got)
+			if got.Members != nil {
+				t.Errorf("got partial membership %+v, want nil", got.Members)
 			}
 		})
 	}

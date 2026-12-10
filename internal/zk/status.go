@@ -14,12 +14,12 @@ func Status(ensembleName string) error {
 		return err
 	}
 
-	members, membershipErr := readMembership(topo.Servers)
+	membership, membershipErr := readMembership(topo.Servers)
 	probes := probeServers(topo.Servers)
 
 	ensembleStatus := checkEnsemble(
 		topo.Servers,
-		members,
+		membership.Members,
 		membershipErr,
 		probes,
 	)

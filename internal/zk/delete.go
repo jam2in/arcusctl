@@ -1,9 +1,7 @@
 package zk
 
 import (
-	"errors"
 	"fmt"
-	"os/exec"
 	"path"
 	"strings"
 
@@ -13,10 +11,7 @@ import (
 	"github.com/jam2in/arcusctl/internal/topology"
 )
 
-const (
-	removeCommandTemplate = "rm -rf %s"
-	exitNCFailed          = 1
-)
+const removeCommandTemplate = "rm -rf %s"
 
 func Delete(ensembleName string, purge bool) error {
 	meta, topo, err := loadEnsemble(ensembleName)
@@ -60,38 +55,18 @@ func Delete(ensembleName string, purge bool) error {
 
 func verifyAllStopped(topo *topology.ZKTopology) error {
 	for _, server := range topo.Servers {
-		output, err := runRuok(server)
+		stopped, err := serverStopped(server)
+		if err != nil {
+			return err
+		}
 
-		// If the command succeeded, it means the ZooKeeper is still running and accepting connections.
-		if err == nil {
+		if !stopped {
 			return fmt.Errorf(
 				"ZooKeeper myid=%d on %s is accepting connections;\n"+
 					"stop the ensemble first: arcusctl zk stop %s",
 				server.MyID, server.Host(), topo.Name,
 			)
 		}
-
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) &&
-			exitErr.ExitCode() == exitNCFailed &&
-			strings.Contains(output, "Connection refused") {
-			continue
-		}
-
-		detail := strings.TrimSpace(output)
-		if detail != "" {
-			return fmt.Errorf(
-				"cannot check ZooKeeper myid=%d on %s: %s;\n"+
-					"check SSH access, nc availability, and network connectivity: %w",
-				server.MyID, server.Host(), detail, err,
-			)
-		}
-
-		return fmt.Errorf(
-			"cannot check ZooKeeper myid=%d on %s;\n"+
-				"check SSH access and network connectivity: %w",
-			server.MyID, server.Host(), err,
-		)
 	}
 
 	return nil
