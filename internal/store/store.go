@@ -1,6 +1,7 @@
 package store
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -76,6 +77,47 @@ func LoadZKTopology(ensembleName string) (*topology.ZKTopology, error) {
 	}
 
 	return &topo, nil
+}
+
+func SaveZKTopology(ensembleName string, topo *topology.ZKTopology) error {
+	data, err := yaml.Marshal(topo)
+	if err != nil {
+		return err
+	}
+
+	dir := zkDir(ensembleName)
+	path := filepath.Join(dir, topologyYML)
+	mode := os.FileMode(0644)
+	info, err := os.Stat(path)
+	if err == nil {
+		mode = info.Mode().Perm()
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	tmp, err := os.CreateTemp(dir, ".topology-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		// Cleanup is best effort and must not mask the save error.
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+	}()
+
+	if _, err := tmp.Write(data); err != nil {
+		return fmt.Errorf("write temporary ZooKeeper topology: %w", err)
+	}
+	if err := tmp.Chmod(mode); err != nil {
+		return fmt.Errorf("set temporary ZooKeeper topology permissions: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fmt.Errorf("sync temporary ZooKeeper topology: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close temporary ZooKeeper topology: %w", err)
+	}
+	return os.Rename(tmp.Name(), path)
 }
 
 func ZKExists(ensembleName string) bool {

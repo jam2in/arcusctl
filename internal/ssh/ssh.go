@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+const exitConnectionFailed = 255
+
 func withOptions(args ...string) []string {
 	return append([]string{
 		"-o", "BatchMode=yes",
@@ -43,6 +45,23 @@ func FileExists(host string, remotePath string) (bool, error) {
 	}
 
 	return false, err
+}
+
+// Reachable reports whether ssh can open a session on the host.
+// A connection failure is not an error; any other failure of the probe is.
+func Reachable(host string) (bool, error) {
+	cmd := exec.Command("ssh", withOptions(host, "true")...)
+	err := cmd.Run()
+	if err == nil {
+		return true, nil
+	}
+
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) && exitErr.ExitCode() == exitConnectionFailed {
+		return false, nil
+	}
+
+	return false, fmt.Errorf("check SSH access to %s: %w", host, err)
 }
 
 // Quote wraps a value in shell quotes so spaces and special characters

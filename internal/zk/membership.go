@@ -6,13 +6,24 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-zookeeper/zk"
 	"github.com/jam2in/arcusctl/internal"
 	"github.com/jam2in/arcusctl/internal/topology"
 )
 
-const membershipConfigPath = "/zookeeper/config"
+const (
+	membershipConfigPath = "/zookeeper/config"
+
+	membershipReadAttempts = 30
+	membershipReadInterval = time.Second
+)
+
+type membershipSnapshot struct {
+	Members map[int]member
+	Version int64
+}
 
 type member struct {
 	MyID         int
@@ -40,6 +51,42 @@ func readMembershipConfig(conn *zk.Conn) (string, error) {
 		return "", err
 	}
 	return string(data), nil
+}
+
+func waitForMembership(servers []topology.ZKServer) (membershipSnapshot, error) {
+	var err error
+	for range membershipReadAttempts {
+		var membership membershipSnapshot
+		if membership, err = readMembership(servers); err == nil {
+			return membership, nil
+		}
+		time.Sleep(membershipReadInterval)
+	}
+
+	return membershipSnapshot{}, err
+}
+
+func reconfigRemove(staying []topology.ZKServer, leaving []int, version int64) error {
+	address := clientAddresses(staying)
+	conn, err := internal.ConnectZooKeeper(address)
+	if err != nil {
+		return fmt.Errorf(
+			"connect to ZooKeeper %s; check ensemble connectivity: %w",
+			address, err,
+		)
+	}
+	defer conn.Close()
+
+	leavingIDs := make([]string, 0, len(leaving))
+	for _, myID := range leaving {
+		leavingIDs = append(leavingIDs, strconv.Itoa(myID))
+	}
+
+	if _, err := conn.IncrementalReconfig(nil, leavingIDs, version); err != nil {
+		return fmt.Errorf("reconfig to remove myid %v: %w", leaving, err)
+	}
+
+	return nil
 }
 
 func parseMember(myID int, value string) (member, error) {
@@ -122,8 +169,10 @@ func validateMemberPort(value string) error {
 	return nil
 }
 
-func parseMembershipConfig(text string) (map[int]member, error) {
+func parseMembershipConfig(text string) (membershipSnapshot, error) {
 	members := make(map[int]member)
+	var version int64
+	versionFound := false
 
 	scanner := bufio.NewScanner(strings.NewReader(text))
 	for scanner.Scan() {
@@ -134,9 +183,20 @@ func parseMembershipConfig(text string) (map[int]member, error) {
 
 		key, value, ok := strings.Cut(line, "=")
 		if !ok {
-			return nil, fmt.Errorf("invalid membership line: %q", line)
+			return membershipSnapshot{}, fmt.Errorf("invalid membership line: %q", line)
 		}
 		key = strings.TrimSpace(key)
+
+		if key == "version" {
+			// The config version is a hexadecimal zxid
+			parsed, err := strconv.ParseInt(strings.TrimSpace(value), 16, 64)
+			if err != nil {
+				return membershipSnapshot{}, fmt.Errorf("parse version from %q: %w", line, err)
+			}
+			version = parsed
+			versionFound = true
+			continue
+		}
 
 		// Only parse lines that start with "server."
 		if !strings.HasPrefix(key, "server.") {
@@ -146,62 +206,79 @@ func parseMembershipConfig(text string) (map[int]member, error) {
 		idText := strings.TrimPrefix(key, "server.")
 		myID, err := strconv.Atoi(idText)
 		if err != nil {
-			return nil, fmt.Errorf("parse myid from %q: %w", key, err)
+			return membershipSnapshot{}, fmt.Errorf("parse myid from %q: %w", key, err)
 		}
 		if _, exists := members[myID]; exists {
-			return nil, fmt.Errorf("duplicate myid %d in membership config", myID)
+			return membershipSnapshot{}, fmt.Errorf("duplicate myid %d in membership config", myID)
 		}
 
 		member, err := parseMember(myID, value)
 		if err != nil {
-			return nil, err
+			return membershipSnapshot{}, err
 		}
 		members[myID] = member
 	}
 
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("scan membership config: %w", err)
+		return membershipSnapshot{}, fmt.Errorf("scan membership config: %w", err)
 	}
 
 	if len(members) == 0 {
-		return nil, fmt.Errorf("membership config contains no ZooKeeper servers")
+		return membershipSnapshot{}, fmt.Errorf("membership config contains no ZooKeeper servers")
 	}
 
-	return members, nil
+	if !versionFound {
+		return membershipSnapshot{}, fmt.Errorf("membership config contains no version")
+	}
+
+	return membershipSnapshot{Members: members, Version: version}, nil
 }
 
-func readMembership(servers []topology.ZKServer) (map[int]member, error) {
+// readMembership reads the membership after syncing with the leader so that
+// a lagging follower cannot return a stale configuration.
+func readMembership(servers []topology.ZKServer) (membershipSnapshot, error) {
 	if len(servers) == 0 {
-		return nil, fmt.Errorf("no ZooKeeper servers in topology")
+		return membershipSnapshot{}, fmt.Errorf("no ZooKeeper servers in topology")
 	}
 
-	addresses := make([]string, 0, len(servers))
-	for _, server := range servers {
-		host, clientPort, _, _ := server.ParseAddress()
-		addresses = append(addresses, net.JoinHostPort(host, clientPort))
-	}
-
-	address := strings.Join(addresses, ",")
+	address := clientAddresses(servers)
 	conn, err := internal.ConnectZooKeeper(address)
 	if err != nil {
-		return nil, fmt.Errorf(
+		return membershipSnapshot{}, fmt.Errorf(
 			"connect to ZooKeeper %s; check ensemble connectivity: %w",
 			address, err,
 		)
 	}
 	defer conn.Close()
 
+	if _, err := conn.Sync(membershipConfigPath); err != nil {
+		return membershipSnapshot{}, fmt.Errorf(
+			"sync %s with ZooKeeper %s; check ensemble connectivity and quorum: %w",
+			membershipConfigPath, address, err,
+		)
+	}
+
 	text, err := readMembershipConfig(conn)
 	if err != nil {
-		return nil, fmt.Errorf(
+		return membershipSnapshot{}, fmt.Errorf(
 			"read %s from ZooKeeper %s; check ensemble connectivity and quorum: %w",
 			membershipConfigPath, address, err,
 		)
 	}
 
-	members, err := parseMembershipConfig(text)
+	membership, err := parseMembershipConfig(text)
 	if err != nil {
-		return nil, fmt.Errorf("parse membership from %s: %w", address, err)
+		return membershipSnapshot{}, fmt.Errorf("parse membership from %s: %w", address, err)
 	}
-	return members, nil
+	return membership, nil
+}
+
+// clientAddresses joins the client addresses of the servers into a connection string.
+func clientAddresses(servers []topology.ZKServer) string {
+	addresses := make([]string, 0, len(servers))
+	for _, server := range servers {
+		host, clientPort, _, _ := server.ParseAddress()
+		addresses = append(addresses, net.JoinHostPort(host, clientPort))
+	}
+	return strings.Join(addresses, ",")
 }

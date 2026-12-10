@@ -14,4 +14,5 @@ func init() {
 	ZKCmd.AddCommand(deleteCmd)
 	ZKCmd.AddCommand(listCmd)
 	ZKCmd.AddCommand(statusCmd)
+	ZKCmd.AddCommand(scaleInCmd)
 }

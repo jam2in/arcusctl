@@ -44,13 +44,13 @@ func getEnsembleSummary(name string) (ensembleSummary, []string) {
 		return noMetadataEnsembleSummary(name), []string{message}
 	}
 
-	members, membershipErr := readMembership(topo.Servers)
+	membership, membershipErr := readMembership(topo.Servers)
 
 	var probes []serverProbe
 	if membershipErr == nil {
 		probes = probeServers(topo.Servers)
 	}
-	return summarizeEnsemble(meta, topo.Servers, members, membershipErr, probes)
+	return summarizeEnsemble(meta, topo.Servers, membership.Members, membershipErr, probes)
 }
 
 func noMetadataEnsembleSummary(name string) ensembleSummary {
