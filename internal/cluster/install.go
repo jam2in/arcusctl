@@ -67,7 +67,7 @@ func installArchive(
 	installPath := memcachedInstallPath(basePath, version)
 	sourcePath := path.Join(installPath, "src")
 
-	mkdirCmd := fmt.Sprintf("mkdir -p %s %s", installPath, sourcePath)
+	mkdirCmd := fmt.Sprintf("mkdir -p %s %s", ssh.Quote(installPath), ssh.Quote(sourcePath))
 	if err := ssh.Run(host, mkdirCmd); err != nil {
 		return fmt.Errorf("mkdir installation paths on %s: %w", host, err)
 	}
@@ -82,8 +82,8 @@ func installArchive(
 
 	extractCmd := fmt.Sprintf(
 		"tar -xzf %s -C %s --strip-components=1",
-		remoteTarPath,
-		sourcePath,
+		ssh.Quote(remoteTarPath),
+		ssh.Quote(sourcePath),
 	)
 	if err := ssh.Run(host, extractCmd); err != nil {
 		return fmt.Errorf("extract file on %s: %w", host, err)
@@ -98,7 +98,7 @@ func installArchive(
 		`if [ "$(uname -s)" = "Darwin" ]; then `+
 			`sed -i '' 's|$cyrussasl $prefix|$cyrussasl "$prefix --disable-macos-framework"|' %s; `+
 			`fi`,
-		depsScriptPath,
+		ssh.Quote(depsScriptPath),
 	)
 	if err := ssh.Run(host, patchCmd); err != nil {
 		return fmt.Errorf("patch deps script on %s: %w", host, err)
@@ -109,7 +109,7 @@ func installArchive(
 		return fmt.Errorf("create %s on %s: %w", logPath, host, err)
 	}
 
-	depsCmd := fmt.Sprintf("%s %s", depsScriptPath, installPath)
+	depsCmd := fmt.Sprintf("%s %s", ssh.Quote(depsScriptPath), ssh.Quote(installPath))
 	if err := runLogged(host, "installing dependencies", depsCmd, logPath); err != nil {
 		return err
 	}
@@ -143,11 +143,11 @@ func buildCommand(
 	edition topology.ClusterEdition,
 ) string {
 	options := []string{
-		fmt.Sprintf("--prefix=%s", installPath),
+		fmt.Sprintf("--prefix=%s", ssh.Quote(installPath)),
 		"--enable-zk-integration",
 		"--with-zk-reconfig",
-		fmt.Sprintf("--with-libevent=%s", installPath),
-		fmt.Sprintf("--with-zookeeper=%s", installPath),
+		fmt.Sprintf("--with-libevent=%s", ssh.Quote(installPath)),
+		fmt.Sprintf("--with-zookeeper=%s", ssh.Quote(installPath)),
 	}
 
 	if edition == topology.EnterpriseEdition {
@@ -156,7 +156,7 @@ func buildCommand(
 
 	return fmt.Sprintf(
 		"cd %s && ./configure %s && make && make install",
-		sourcePath,
+		ssh.Quote(sourcePath),
 		strings.Join(options, " "),
 	)
 }

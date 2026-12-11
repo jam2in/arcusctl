@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/jam2in/arcusctl/internal/ssh"
 	"github.com/jam2in/arcusctl/internal/topology"
 )
 
@@ -33,7 +34,7 @@ func pidFilePath(
 
 func processRunningCommand(pidFile string) string {
 	pattern := fmt.Sprintf("[m]emcached.*-P %s", regexp.QuoteMeta(pidFile))
-	return fmt.Sprintf("pgrep -f %q > /dev/null 2>&1", pattern)
+	return fmt.Sprintf("pgrep -f %s > /dev/null 2>&1", ssh.Quote(pattern))
 }
 
 func listenPort(address string) string {

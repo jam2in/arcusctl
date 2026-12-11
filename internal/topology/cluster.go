@@ -3,6 +3,8 @@ package topology
 import (
 	"errors"
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 )
 
@@ -85,6 +87,9 @@ func (topo *ClusterTopology) Validate() error {
 		if strings.TrimSpace(s.Address) == "" {
 			return fmt.Errorf("server address is required")
 		}
+		if err := validateCacheAddress(s.Address); err != nil {
+			return err
+		}
 
 		if _, ok := seenAddress[s.Address]; ok {
 			return fmt.Errorf("duplicate address: %s", s.Address)
@@ -111,6 +116,12 @@ func (topo *ClusterTopology) validateGroups() error {
 	groups := map[string]*groupCount{}
 
 	for _, server := range topo.Servers {
+		name := server.Group.Name
+		// The group name is a ZNode name and a field of the "^"-separated mapping name.
+		if strings.TrimSpace(name) == "" || name == "." || name == ".." || strings.ContainsAny(name, "/^\x00") {
+			return fmt.Errorf("server %s: invalid group name %q", server.Address, name)
+		}
+
 		if server.Group.Port <= 0 || server.Group.Port > 65535 {
 			return fmt.Errorf("server %s: invalid group port %d (must be between 1 and 65535)",
 				server.Address, server.Group.Port)
@@ -142,6 +153,17 @@ func (topo *ClusterTopology) validateGroups() error {
 		}
 	}
 
+	return nil
+}
+
+func validateCacheAddress(address string) error {
+	host, port, err := net.SplitHostPort(address)
+	n, portErr := strconv.Atoi(port)
+	// CacheServer.Host and the Arcus mapping format currently use host:port, without IPv6.
+	if err != nil || host == "" || strings.ContainsAny(host, ":/\\ \t\r\n'\"`$;|&<>()^@") ||
+		strings.HasPrefix(host, "-") || portErr != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
+		return fmt.Errorf("invalid cache node address %q; use host:port with port 1..65535", address)
+	}
 	return nil
 }
 

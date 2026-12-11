@@ -7,10 +7,10 @@ import (
 	"github.com/jam2in/arcusctl/internal/topology"
 )
 
-const startCommandTemplate = "%s/bin/memcached" +
-	" -E %s/lib/default_engine.so" +
-	" -X %s/lib/ascii_scrub.so" +
-	" -X %s/lib/syslog_logger.so" +
+const startCommandTemplate = "%s" +
+	" -E %s" +
+	" -X %s" +
+	" -X %s" +
 	" -p %s -P %s -z %s -d %s"
 
 func Start(serviceCode string, nodeAddress string, groupName string) error {
@@ -60,13 +60,13 @@ func startCommand(
 
 	return fmt.Sprintf(
 		startCommandTemplate,
-		installPath, // bin/memcached
-		installPath, // -E default_engine.so
-		installPath, // -X syslog_logger.so
-		installPath, // -X ascii_scrub.so
-		port,
-		pidFile,
-		topo.ZooKeeper,
+		ssh.Quote(installPath+"/bin/memcached"),
+		ssh.Quote(installPath+"/lib/default_engine.so"),
+		ssh.Quote(installPath+"/lib/ascii_scrub.so"),
+		ssh.Quote(installPath+"/lib/syslog_logger.so"),
+		ssh.Quote(port),
+		ssh.Quote(pidFile),
+		ssh.Quote(topo.ZooKeeper),
 		options,
 	)
 }
