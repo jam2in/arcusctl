@@ -2,8 +2,52 @@ package zk
 
 import (
 	"errors"
+	"io"
+	"net"
 	"testing"
+	"time"
 )
+
+func TestRequestFourLetterCommand(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	served := make(chan error, 1)
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			served <- err
+			return
+		}
+		defer conn.Close()
+
+		if err := conn.SetDeadline(time.Now().Add(fourLetterReadTimeout)); err != nil {
+			served <- err
+			return
+		}
+		var request [4]byte
+		if _, err := io.ReadFull(conn, request[:]); err != nil {
+			served <- err
+			return
+		}
+		_, err = conn.Write(request[:])
+		served <- err
+	}()
+
+	got, err := requestFourLetterCommand(listener.Addr().String(), "conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-served; err != nil {
+		t.Fatal(err)
+	}
+	if got != "conf" {
+		t.Errorf("sent command = %q, want %q", got, "conf")
+	}
+}
 
 func TestParseMntr(t *testing.T) {
 	tests := []struct {
@@ -95,6 +139,54 @@ func TestParseMntrNotServing(t *testing.T) {
 
 	if !errors.Is(err, errMntrNotServing) {
 		t.Fatalf("got error %v, want %v", err, errMntrNotServing)
+	}
+}
+
+func TestParseConf(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		want    confResult
+		wantErr bool
+	}{
+		{
+			name:  "server ID and snapshot directory",
+			input: "clientPort=2181\ndataDir=/data/zk4/version-2\nserverId=4\n",
+			want:  confResult{ServerID: 4, DataDir: "/data/zk4/version-2"},
+		},
+		{
+			name:    "missing server ID",
+			input:   "dataDir=/data/zk4/version-2\n",
+			wantErr: true,
+		},
+		{
+			name:    "invalid server ID",
+			input:   "serverId=invalid\ndataDir=/data/zk4/version-2\n",
+			wantErr: true,
+		},
+		{
+			name:    "empty snapshot directory",
+			input:   "serverId=4\ndataDir=\n",
+			wantErr: true,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, err := parseConf(test.input)
+			if test.wantErr {
+				if err == nil {
+					t.Fatalf("parseConf(%q) succeeded, want an error", test.input)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("parseConf(%q) error = %v", test.input, err)
+			}
+			if got != test.want {
+				t.Errorf("parseConf(%q) = %+v, want %+v", test.input, got, test.want)
+			}
+		})
 	}
 }
 

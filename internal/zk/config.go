@@ -44,12 +44,31 @@ func buildDynamicConfig(topo *topology.ZKTopology) string {
 	var sb strings.Builder
 
 	for _, s := range topo.Servers {
-		host, clientPort, quorumPort, electionPort := s.ParseAddress()
-		fmt.Fprintf(&sb, "server.%d=%s:%s:%s;%s\n",
-			s.MyID, host, quorumPort, electionPort, clientPort)
+		sb.WriteString(serverConfigLine(s) + "\n")
 	}
 
 	return sb.String()
+}
+
+func buildJoinerDynamicConfig(
+	membership membershipSnapshot,
+	joiner topology.ZKServer,
+) string {
+	var sb strings.Builder
+
+	for _, line := range membership.ServerLines {
+		sb.WriteString(line + "\n")
+	}
+
+	sb.WriteString(serverConfigLine(joiner) + "\n")
+
+	return sb.String()
+}
+
+func serverConfigLine(server topology.ZKServer) string {
+	host, clientPort, quorumPort, electionPort := server.ParseAddress()
+	return fmt.Sprintf("server.%d=%s:%s:%s;%s",
+		server.MyID, host, quorumPort, electionPort, clientPort)
 }
 
 func mergeConfig(globalConfig topology.ZKConfig, nodeConfig *topology.ZKConfig) topology.ZKConfig {

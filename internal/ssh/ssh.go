@@ -33,7 +33,7 @@ func Copy(localPath string, host string, remotePath string) error {
 }
 
 func FileExists(host string, remotePath string) (bool, error) {
-	cmd := exec.Command("ssh", withOptions(host, fmt.Sprintf("test -f %s", remotePath))...)
+	cmd := exec.Command("ssh", withOptions(host, fmt.Sprintf("test -f %s", Quote(remotePath)))...)
 	err := cmd.Run()
 	if err == nil {
 		return true, nil

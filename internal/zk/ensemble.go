@@ -2,6 +2,7 @@ package zk
 
 import (
 	"fmt"
+	"maps"
 	"path"
 
 	"github.com/jam2in/arcusctl/internal/store"
@@ -9,6 +10,16 @@ import (
 )
 
 func loadEnsemble(name string) (*store.ZKMeta, *topology.ZKTopology, error) {
+	meta, topo, err := loadStoredEnsemble(name)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	mergeServerConfigs(topo)
+	return meta, topo, nil
+}
+
+func loadStoredEnsemble(name string) (*store.ZKMeta, *topology.ZKTopology, error) {
 	meta, err := store.LoadZKMeta(name)
 	if err != nil {
 		return nil, nil, fmt.Errorf("load ZooKeeper metadata %q: %w", name, err)
@@ -22,9 +33,6 @@ func loadEnsemble(name string) (*store.ZKMeta, *topology.ZKTopology, error) {
 	if topo.Name != name {
 		return nil, nil, fmt.Errorf("ZooKeeper topology name mismatch: got %q, want %q", topo.Name, name)
 	}
-
-	mergeServerConfigs(topo)
-
 	if err := topo.Validate(); err != nil {
 		return nil, nil, fmt.Errorf("invalid ZooKeeper topology %q: %w", name, err)
 	}
@@ -33,16 +41,24 @@ func loadEnsemble(name string) (*store.ZKMeta, *topology.ZKTopology, error) {
 }
 
 func mergeServerConfigs(topo *topology.ZKTopology) {
-	globalConfig := topo.GlobalConfig
+	for i := range topo.Servers {
+		merged := mergeServerConfig(topo, topo.Servers[i].Config)
+		topo.Servers[i].Config = &merged
+	}
+}
 
-	if topo.GlobalConfig.DataDir == "" {
+func mergeServerConfig(
+	topo *topology.ZKTopology,
+	nodeConfig *topology.ZKConfig,
+) topology.ZKConfig {
+	globalConfig := topo.GlobalConfig
+	globalConfig.Properties = maps.Clone(globalConfig.Properties)
+
+	if globalConfig.DataDir == "" {
 		globalConfig.DataDir = path.Join(topo.Path, "data", topo.Name)
 	}
 
-	for i := range topo.Servers {
-		merged := mergeConfig(globalConfig, topo.Servers[i].Config)
-		topo.Servers[i].Config = &merged
-	}
+	return mergeConfig(globalConfig, nodeConfig)
 }
 
 // sharingEnsemble returns the name of another ensemble

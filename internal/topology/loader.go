@@ -20,6 +20,19 @@ func LoadZK(path string) (*ZKTopology, []byte, error) {
 	return &topo, data, nil
 }
 
+func LoadZKScaleOut(path string) (*ZKScaleOut, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+
+	var topo ZKScaleOut
+	if err := yaml.Unmarshal(data, &topo); err != nil {
+		return nil, err
+	}
+	return &topo, nil
+}
+
 func LoadCluster(path string) (*ClusterTopology, []byte, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
