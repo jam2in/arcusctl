@@ -21,8 +21,9 @@ const (
 )
 
 type membershipSnapshot struct {
-	Members map[int]member
-	Version int64
+	Members     map[int]member
+	ServerLines []string
+	Version     int64
 }
 
 type member struct {
@@ -84,6 +85,29 @@ func reconfigRemove(staying []topology.ZKServer, leaving []int, version int64) e
 
 	if _, err := conn.IncrementalReconfig(nil, leavingIDs, version); err != nil {
 		return fmt.Errorf("reconfig to remove myid %v: %w", leaving, err)
+	}
+
+	return nil
+}
+
+func reconfigAdd(
+	servers []topology.ZKServer,
+	server topology.ZKServer,
+	version int64,
+) error {
+	address := clientAddresses(servers)
+	conn, err := internal.ConnectZooKeeper(address)
+	if err != nil {
+		return fmt.Errorf(
+			"connect to ZooKeeper %s; check ensemble connectivity: %w",
+			address, err,
+		)
+	}
+	defer conn.Close()
+
+	joining := []string{serverConfigLine(server)}
+	if _, err := conn.IncrementalReconfig(joining, nil, version); err != nil {
+		return fmt.Errorf("reconfig to add myid=%d: %w", server.MyID, err)
 	}
 
 	return nil
@@ -171,6 +195,7 @@ func validateMemberPort(value string) error {
 
 func parseMembershipConfig(text string) (membershipSnapshot, error) {
 	members := make(map[int]member)
+	var serverLines []string
 	var version int64
 	versionFound := false
 
@@ -217,6 +242,7 @@ func parseMembershipConfig(text string) (membershipSnapshot, error) {
 			return membershipSnapshot{}, err
 		}
 		members[myID] = member
+		serverLines = append(serverLines, line)
 	}
 
 	if err := scanner.Err(); err != nil {
@@ -231,7 +257,11 @@ func parseMembershipConfig(text string) (membershipSnapshot, error) {
 		return membershipSnapshot{}, fmt.Errorf("membership config contains no version")
 	}
 
-	return membershipSnapshot{Members: members, Version: version}, nil
+	return membershipSnapshot{
+		Members:     members,
+		Version:     version,
+		ServerLines: serverLines,
+	}, nil
 }
 
 // readMembership reads the membership after syncing with the leader so that

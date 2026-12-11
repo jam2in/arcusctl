@@ -15,4 +15,5 @@ func init() {
 	ZKCmd.AddCommand(listCmd)
 	ZKCmd.AddCommand(statusCmd)
 	ZKCmd.AddCommand(scaleInCmd)
+	ZKCmd.AddCommand(scaleOutCmd)
 }

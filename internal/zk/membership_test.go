@@ -40,12 +40,21 @@ version=0
 		},
 	}
 
+	wantServerLines := []string{
+		"server.1=10.0.0.1:2888:3888:participant;0.0.0.0:2181",
+		"server.2=10.0.0.2:2888:3888:participant;0.0.0.0:2181",
+		"server.3=10.0.0.3:2888:3888:participant;0.0.0.0:2181",
+	}
+
 	got, err := parseMembershipConfig(input)
 	if err != nil {
 		t.Fatalf("parseMembershipConfig() error: %v", err)
 	}
 	if !reflect.DeepEqual(got.Members, want) {
 		t.Errorf("parseMembershipConfig() members = %+v, want %+v", got.Members, want)
+	}
+	if !reflect.DeepEqual(got.ServerLines, wantServerLines) {
+		t.Errorf("parseMembershipConfig() server lines = %q, want %q", got.ServerLines, wantServerLines)
 	}
 	if got.Version != 0 {
 		t.Errorf("parseMembershipConfig() version = %d, want 0", got.Version)

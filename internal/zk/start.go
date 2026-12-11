@@ -46,7 +46,7 @@ func startServer(
 
 	scriptPath := zkServerScript(topoPath, version)
 	configPath := zkConfigPath(topoPath, ensembleName, server.MyID)
-	cmd := fmt.Sprintf("%s start %s", scriptPath, configPath)
+	cmd := fmt.Sprintf("%s start %s", ssh.Quote(scriptPath), ssh.Quote(configPath))
 
 	if err := ssh.Run(server.Host(), cmd); err != nil {
 		return fmt.Errorf("start %s: %w", server.Host(), err)

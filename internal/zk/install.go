@@ -3,6 +3,7 @@ package zk
 import (
 	"fmt"
 	"os"
+	"path"
 
 	"github.com/jam2in/arcusctl/internal/ssh"
 	"github.com/jam2in/arcusctl/internal/topology"
@@ -15,6 +16,7 @@ func installServers(
 ) ([]topology.ZKServer, error) {
 	var installed []topology.ZKServer
 	archiveInstalled := map[string]bool{}
+	dynamicConfig := buildDynamicConfig(topo)
 
 	for _, server := range topo.Servers {
 		host := server.Host()
@@ -27,7 +29,7 @@ func installServers(
 			archiveInstalled[host] = true
 		}
 
-		if err := configureServer(server, topo); err != nil {
+		if err := configureServer(server, topo, dynamicConfig); err != nil {
 			return installed, fmt.Errorf("install %s: %w", host, err)
 		}
 		installed = append(installed, server)
@@ -53,7 +55,7 @@ func installArchive(
 		return nil
 	}
 
-	if err := ssh.Run(host, fmt.Sprintf("mkdir -p %s", installPath)); err != nil {
+	if err := ssh.Run(host, fmt.Sprintf("mkdir -p %s", ssh.Quote(installPath))); err != nil {
 		return fmt.Errorf("mkdir base path on %s: %w", host, err)
 	}
 
@@ -64,8 +66,8 @@ func installArchive(
 
 	extractCmd := fmt.Sprintf(
 		"tar -xzf %s -C %s --strip-components=1",
-		remoteTarPath,
-		installPath,
+		ssh.Quote(remoteTarPath),
+		ssh.Quote(installPath),
 	)
 	if err := ssh.Run(host, extractCmd); err != nil {
 		return fmt.Errorf("extract file on %s: %w", host, err)
@@ -74,7 +76,11 @@ func installArchive(
 	return nil
 }
 
-func configureServer(server topology.ZKServer, topo *topology.ZKTopology) error {
+func configureServer(
+	server topology.ZKServer,
+	topo *topology.ZKTopology,
+	dynamicConfig string,
+) error {
 	host := server.Host()
 
 	confDir := zkConfigDir(topo.Path, topo.Name, server.MyID)
@@ -83,15 +89,18 @@ func configureServer(server topology.ZKServer, topo *topology.ZKTopology) error 
 
 	mkdirCmd := fmt.Sprintf(
 		"mkdir -p %s %s %s",
-		confDir,
-		dataDirPath,
-		dataLogDirPath,
+		ssh.Quote(confDir),
+		ssh.Quote(dataDirPath),
+		ssh.Quote(dataLogDirPath),
 	)
 	if err := ssh.Run(host, mkdirCmd); err != nil {
-		return fmt.Errorf("mkdir on %s: %w", host, err)
+		return fmt.Errorf(
+			"create directories on %s (config=%q, data=%q, log=%q): %w",
+			host, confDir, dataDirPath, dataLogDirPath, err,
+		)
 	}
 
-	myidCmd := fmt.Sprintf("echo %d > %s/myid", server.MyID, dataDirPath)
+	myidCmd := fmt.Sprintf("echo %d > %s", server.MyID, ssh.Quote(path.Join(dataDirPath, "myid")))
 	if err := ssh.Run(host, myidCmd); err != nil {
 		return fmt.Errorf("write myid on %s: %w", host, err)
 	}
@@ -102,7 +111,6 @@ func configureServer(server topology.ZKServer, topo *topology.ZKTopology) error 
 		return fmt.Errorf("upload zoo.cfg to %s: %w", host, err)
 	}
 
-	dynamicConfig := buildDynamicConfig(topo)
 	dynamicConfigPath := zkDynamicConfigPath(topo.Path, topo.Name, server.MyID)
 	if err := uploadFile(host, dynamicConfig, dynamicConfigPath); err != nil {
 		return fmt.Errorf("upload zoo.cfg.dynamic to %s: %w", host, err)

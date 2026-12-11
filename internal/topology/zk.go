@@ -2,6 +2,7 @@ package topology
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -10,6 +11,10 @@ type ZKTopology struct {
 	Path         string     `yaml:"path"`
 	Servers      []ZKServer `yaml:"servers"`
 	GlobalConfig ZKConfig   `yaml:"globalConfig"`
+}
+
+type ZKScaleOut struct {
+	Servers []ZKServer `yaml:"servers"`
 }
 
 type ZKServer struct {
@@ -63,6 +68,47 @@ func (topo *ZKTopology) Validate() error {
 			return fmt.Errorf("duplicate address: %s", s.Address)
 		}
 		seenAddress[s.Address] = true
+	}
+
+	return nil
+}
+
+func (topo *ZKScaleOut) Validate() error {
+	if len(topo.Servers) == 0 {
+		return fmt.Errorf("no servers defined in scale-out input")
+	}
+
+	seenMyID := map[int]bool{}
+	seenAddress := map[string]bool{}
+
+	for _, s := range topo.Servers {
+		if seenMyID[s.MyID] {
+			return fmt.Errorf("duplicate myid: %d", s.MyID)
+		}
+		seenMyID[s.MyID] = true
+
+		if seenAddress[s.Address] {
+			return fmt.Errorf("duplicate address: %s", s.Address)
+		}
+		seenAddress[s.Address] = true
+
+		parts := strings.Split(s.Address, ":")
+		if len(parts) != 4 || strings.TrimSpace(parts[0]) == "" {
+			return fmt.Errorf(
+				"server %d: invalid address %q\n (expected host:clientPort:quorumPort:electionPort)",
+				s.MyID, s.Address,
+			)
+		}
+
+		for _, value := range parts[1:] {
+			port, err := strconv.Atoi(value)
+			if err != nil || port < 1 || port > 65535 {
+				return fmt.Errorf(
+					"server %d: invalid port %q in address %q (must be between 1 and 65535)",
+					s.MyID, value, s.Address,
+				)
+			}
+		}
 	}
 
 	return nil
