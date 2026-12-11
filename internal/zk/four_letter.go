@@ -17,8 +17,8 @@ import (
 )
 
 const (
-	mntrDialTimeout = 2 * time.Second
-	mntrReadTimeout = 3 * time.Second
+	fourLetterDialTimeout = 2 * time.Second
+	fourLetterReadTimeout = 3 * time.Second
 )
 
 var errMntrNotWhitelisted = errors.New(
@@ -33,6 +33,11 @@ type mntrResult struct {
 	Version     string
 	Mode        string
 	Connections int
+}
+
+type confResult struct {
+	ServerID int
+	DataDir  string
 }
 
 type serverProbe struct {
@@ -67,26 +72,12 @@ func probeServers(servers []topology.ZKServer) []serverProbe {
 }
 
 func requestMntr(addr string) (mntrResult, error) {
-	conn, err := net.DialTimeout("tcp", addr, mntrDialTimeout)
+	body, err := requestFourLetterCommand(addr, "mntr")
 	if err != nil {
 		return mntrResult{}, err
 	}
-	defer conn.Close()
 
-	if err := conn.SetDeadline(time.Now().Add(mntrReadTimeout)); err != nil {
-		return mntrResult{}, fmt.Errorf("set deadline for %s: %w", addr, err)
-	}
-
-	if _, err := conn.Write([]byte("mntr")); err != nil {
-		return mntrResult{}, fmt.Errorf("send mntr command to %s: %w", addr, err)
-	}
-
-	body, err := io.ReadAll(conn)
-	if err != nil {
-		return mntrResult{}, fmt.Errorf("read mntr response from %s: %w", addr, err)
-	}
-
-	return parseMntr(string(body))
+	return parseMntr(body)
 }
 
 func parseMntr(text string) (mntrResult, error) {
@@ -145,4 +136,69 @@ func parseCount(key string, value string) (int, error) {
 		return 0, fmt.Errorf("parse %s from mntr response: %w", key, err)
 	}
 	return count, nil
+}
+
+func requestConf(addr string) (confResult, error) {
+	body, err := requestFourLetterCommand(addr, "conf")
+	if err != nil {
+		return confResult{}, err
+	}
+
+	return parseConf(body)
+}
+
+func parseConf(text string) (confResult, error) {
+	var conf confResult
+	serverIDFound := false
+
+	scanner := bufio.NewScanner(strings.NewReader(text))
+	for scanner.Scan() {
+		key, value, ok := strings.Cut(scanner.Text(), "=")
+		if !ok {
+			continue
+		}
+
+		switch key {
+		case "serverId":
+			id, err := strconv.Atoi(value)
+			if err != nil {
+				return confResult{}, fmt.Errorf("parse serverId from conf response: %w", err)
+			}
+			conf.ServerID = id
+			serverIDFound = true
+		case "dataDir":
+			conf.DataDir = value
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return confResult{}, fmt.Errorf("scan conf response: %w", err)
+	}
+	if !serverIDFound || conf.DataDir == "" {
+		return confResult{}, fmt.Errorf("conf response is missing serverId or dataDir")
+	}
+
+	return conf, nil
+}
+
+func requestFourLetterCommand(addr, command string) (string, error) {
+	conn, err := net.DialTimeout("tcp", addr, fourLetterDialTimeout)
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+
+	if err := conn.SetDeadline(time.Now().Add(fourLetterReadTimeout)); err != nil {
+		return "", fmt.Errorf("set deadline for %s: %w", addr, err)
+	}
+
+	if _, err := conn.Write([]byte(command)); err != nil {
+		return "", fmt.Errorf("send %s command to %s: %w", command, addr, err)
+	}
+
+	body, err := io.ReadAll(conn)
+	if err != nil {
+		return "", fmt.Errorf("read %s response from %s: %w", command, addr, err)
+	}
+
+	return string(body), nil
 }
