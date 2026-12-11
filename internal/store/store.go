@@ -260,3 +260,44 @@ func clusterBaseDir() string {
 func clusterDir(serviceCode string) string {
 	return filepath.Join(clusterBaseDir(), serviceCode)
 }
+
+func SaveClusterTopology(serviceCode string, topo *topology.ClusterTopology) error {
+	data, err := yaml.Marshal(topo)
+	if err != nil {
+		return err
+	}
+
+	dir := clusterDir(serviceCode)
+	path := filepath.Join(dir, topologyYML)
+	mode := os.FileMode(0644)
+	info, err := os.Stat(path)
+	if err == nil {
+		mode = info.Mode().Perm()
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	tmp, err := os.CreateTemp(dir, ".topology-*.tmp")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		// Cleanup is best effort and must not mask the save error.
+		_ = tmp.Close()
+		_ = os.Remove(tmp.Name())
+	}()
+
+	if _, err := tmp.Write(data); err != nil {
+		return fmt.Errorf("write temporary Arcus cluster topology: %w", err)
+	}
+	if err := tmp.Chmod(mode); err != nil {
+		return fmt.Errorf("set temporary Arcus cluster topology permissions: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		return fmt.Errorf("sync temporary Arcus cluster topology: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close temporary Arcus cluster topology: %w", err)
+	}
+	return os.Rename(tmp.Name(), path)
+}

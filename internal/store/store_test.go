@@ -56,3 +56,45 @@ func TestSaveZKTopologyReplacesFile(t *testing.T) {
 		t.Errorf("file permissions = %o, want 600", got)
 	}
 }
+
+func TestSaveClusterTopologyPreservesMetadata(t *testing.T) {
+	previous := internal.Config.Home
+	internal.Config.Home = t.TempDir()
+	t.Cleanup(func() { internal.Config.Home = previous })
+	topo := &topology.ClusterTopology{ServiceCode: "test", Path: "/arcus", ZooKeeper: "zk:2181", Servers: []topology.CacheServer{{Address: "h1:1"}, {Address: "h2:1"}}}
+	if err := SaveCluster("test", map[string]string{"h1:1": "1.2", "h2:1": "1.2"}, []byte("servicecode: test\n")); err != nil {
+		t.Fatal(err)
+	}
+	before, err := LoadClusterMeta("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(clusterDir("test"), topologyYML)
+	if err := os.Chmod(target, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveClusterTopology("test", topo); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadClusterTopology("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(loaded.Servers) != 2 || loaded.Path != topo.Path {
+		t.Fatal(loaded)
+	}
+	after, err := LoadClusterMeta("test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !before.DeployedAt.Equal(after.DeployedAt) || len(after.NodeVersions) != 2 {
+		t.Fatal("metadata changed")
+	}
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0600 {
+		t.Fatal("permissions changed")
+	}
+}
