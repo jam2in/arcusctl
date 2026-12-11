@@ -63,6 +63,33 @@ func serversInGroup(servers []topology.CacheServer, groupName string) []topology
 	return result
 }
 
+// serversNamed returns the cache node at the address in a community cluster,
+// or the cache nodes of the group in an enterprise cluster.
+func serversNamed(
+	servers []topology.CacheServer,
+	edition topology.ClusterEdition,
+	name string,
+) []topology.CacheServer {
+	if edition == topology.EnterpriseEdition {
+		return serversInGroup(servers, name)
+	}
+
+	for _, server := range servers {
+		if server.Address == name {
+			return []topology.CacheServer{server}
+		}
+	}
+	return nil
+}
+
+func addressesOf(servers []topology.CacheServer) []string {
+	var addresses []string
+	for _, server := range servers {
+		addresses = append(addresses, server.Address)
+	}
+	return addresses
+}
+
 func masterFirst(servers []topology.CacheServer) []topology.CacheServer {
 	return orderByRole(servers, true)
 }

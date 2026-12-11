@@ -76,8 +76,7 @@ func registerZNodes(
 
 	// cache server mapping path
 	for _, server := range topo.Servers {
-		leaf := mappingNodeName(topo, server, edition)
-		zpath := path.Join(root, internal.ZPATH_CACHE_SERVER_MAPPING, server.Address, leaf)
+		zpath := mappingPath(topo, server, edition)
 		if err := internal.EnsureZNode(conn, zpath); err != nil {
 			return fmt.Errorf("create znode %s: %w", zpath, err)
 		}
@@ -86,7 +85,7 @@ func registerZNodes(
 	// enterprise: group list path
 	if edition == topology.EnterpriseEdition {
 		for _, server := range topo.Servers {
-			zpath := path.Join(root, internal.ZPATH_GROUP_LIST, topo.ServiceCode, server.Group.Name)
+			zpath := groupListPath(topo, edition, server.Group.Name)
 			if err := internal.EnsureZNode(conn, zpath); err != nil {
 				return fmt.Errorf("create znode %s: %w", zpath, err)
 			}
@@ -135,6 +134,30 @@ func unregisterZNodes(
 	}
 
 	return nil
+}
+
+func mappingPath(
+	topo *topology.ClusterTopology,
+	server topology.CacheServer,
+	edition topology.ClusterEdition,
+) string {
+	return path.Join(
+		rootForEdition(edition),
+		internal.ZPATH_CACHE_SERVER_MAPPING,
+		server.Address,
+		mappingNodeName(topo, server, edition))
+}
+
+func groupListPath(
+	topo *topology.ClusterTopology,
+	edition topology.ClusterEdition,
+	groupName string,
+) string {
+	return path.Join(
+		rootForEdition(edition),
+		internal.ZPATH_GROUP_LIST,
+		topo.ServiceCode,
+		groupName)
 }
 
 func mappingNodeName(
@@ -369,4 +392,49 @@ func normalizeZooKeeperAddress(zkAddress string) string {
 	sort.Strings(servers)
 
 	return strings.Join(servers, ",")
+}
+
+// unregisterRemovedZNodes deletes only the targets' own mappings, unlike
+// unregisterZNodes, which deletes whole address nodes when the cluster is
+// deleted: another service code may map the same address.
+func unregisterRemovedZNodes(
+	topo *topology.ClusterTopology,
+	edition topology.ClusterEdition,
+	plan scaleInPlan,
+) error {
+	conn, err := internal.ConnectZooKeeper(topo.ZooKeeper)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	for _, target := range plan.Targets {
+		// cache_server_mapping
+		for _, server := range target.Servers {
+			zpath := mappingPath(topo, server, edition)
+			if err := deleteZNodeIfExists(conn, zpath); err != nil {
+				return err
+			}
+			err := deleteZNodeIfExists(conn, path.Dir(zpath))
+			if err != nil && !errors.Is(err, zk.ErrNotEmpty) {
+				return err
+			}
+		}
+
+		// enterprise: group_list
+		if edition == topology.EnterpriseEdition {
+			if err := deleteZNodeIfExists(conn, groupListPath(topo, edition, target.Name)); err != nil {
+				return err
+			}
+		}
+	}
+
+	return nil
+}
+
+func deleteZNodeIfExists(conn *zk.Conn, zpath string) error {
+	if err := conn.Delete(zpath, -1); err != nil && !errors.Is(err, zk.ErrNoNode) {
+		return fmt.Errorf("delete znode %s: %w", zpath, err)
+	}
+	return nil
 }
