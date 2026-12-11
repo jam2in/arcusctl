@@ -16,4 +16,5 @@ func init() {
 	ClusterCmd.AddCommand(statusCmd)
 	ClusterCmd.AddCommand(upgradeCmd)
 	ClusterCmd.AddCommand(scaleInCmd)
+	ClusterCmd.AddCommand(scaleOutCmd)
 }

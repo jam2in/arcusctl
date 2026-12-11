@@ -3,6 +3,7 @@ package topology
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -19,6 +20,10 @@ type ClusterTopology struct {
 	ZooKeeper    string        `yaml:"zookeeper"`
 	Servers      []CacheServer `yaml:"servers"`
 	GlobalConfig CacheConfig   `yaml:"globalConfig"`
+}
+
+type ClusterScaleOut struct {
+	Servers []CacheServer `yaml:"servers"`
 }
 
 type CacheServer struct {
@@ -38,9 +43,17 @@ type CacheConfig struct {
 }
 
 func (topo *ClusterTopology) Edition() (ClusterEdition, error) {
+	return serversEdition(topo.Servers)
+}
+
+func (topo *ClusterScaleOut) Edition() (ClusterEdition, error) {
+	return serversEdition(topo.Servers)
+}
+
+func serversEdition(servers []CacheServer) (ClusterEdition, error) {
 	groupCount := 0
 
-	for _, server := range topo.Servers {
+	for _, server := range servers {
 		if server.Group != nil {
 			groupCount++
 		}
@@ -50,7 +63,7 @@ func (topo *ClusterTopology) Edition() (ClusterEdition, error) {
 	case groupCount == 0:
 		return CommunityEdition, nil
 
-	case groupCount == len(topo.Servers):
+	case groupCount == len(servers):
 		return EnterpriseEdition, nil
 
 	default:
@@ -58,7 +71,7 @@ func (topo *ClusterTopology) Edition() (ClusterEdition, error) {
 			"%w: grouped=%d, ungrouped=%d",
 			errors.New("community and enterprise servers cannot be mixed"),
 			groupCount,
-			len(topo.Servers)-groupCount,
+			len(servers)-groupCount,
 		)
 	}
 }
@@ -76,14 +89,28 @@ func (topo *ClusterTopology) Validate() error {
 		return fmt.Errorf("ZooKeeper address is required")
 	}
 
-	if len(topo.Servers) == 0 {
-		return fmt.Errorf("no servers defined in topology")
+	return validateServers(topo.Servers)
+}
+
+func (topo *ClusterScaleOut) Validate() error {
+	return validateServers(topo.Servers)
+}
+
+func validateServers(servers []CacheServer) error {
+	if len(servers) == 0 {
+		return fmt.Errorf("no cache nodes defined in topology")
 	}
 
-	seenAddress := make(map[string]struct{}, len(topo.Servers))
-	for _, s := range topo.Servers {
+	seenAddress := make(map[string]struct{}, len(servers))
+	for _, s := range servers {
 		if strings.TrimSpace(s.Address) == "" {
-			return fmt.Errorf("server address is required")
+			return fmt.Errorf("cache node address is required")
+		}
+
+		_, port, _ := strings.Cut(s.Address, ":")
+		if n, err := strconv.Atoi(port); err != nil || n <= 0 || n > 65535 {
+			return fmt.Errorf("cache node %s: invalid port %q (must be between 1 and 65535)",
+				s.Address, port)
 		}
 
 		if _, ok := seenAddress[s.Address]; ok {
@@ -92,13 +119,13 @@ func (topo *ClusterTopology) Validate() error {
 		seenAddress[s.Address] = struct{}{}
 	}
 
-	edition, err := topo.Edition()
+	edition, err := serversEdition(servers)
 	if err != nil {
 		return err
 	}
 
 	if edition == EnterpriseEdition {
-		if err := topo.validateGroups(); err != nil {
+		if err := validateGroups(servers); err != nil {
 			return err
 		}
 	}
@@ -106,13 +133,13 @@ func (topo *ClusterTopology) Validate() error {
 	return nil
 }
 
-func (topo *ClusterTopology) validateGroups() error {
+func validateGroups(servers []CacheServer) error {
 	type groupCount struct{ masters, slaves int }
 	groups := map[string]*groupCount{}
 
-	for _, server := range topo.Servers {
+	for _, server := range servers {
 		if server.Group.Port <= 0 || server.Group.Port > 65535 {
-			return fmt.Errorf("server %s: invalid group port %d (must be between 1 and 65535)",
+			return fmt.Errorf("cache node %s: invalid group port %d (must be between 1 and 65535)",
 				server.Address, server.Group.Port)
 		}
 
@@ -128,7 +155,7 @@ func (topo *ClusterTopology) validateGroups() error {
 		case "slave":
 			group.slaves++
 		default:
-			return fmt.Errorf("server %s: invalid group role %q (must be master or slave)",
+			return fmt.Errorf("cache node %s: invalid group role %q (must be master or slave)",
 				server.Address, server.Group.Role)
 		}
 	}

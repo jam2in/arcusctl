@@ -394,6 +394,43 @@ func normalizeZooKeeperAddress(zkAddress string) string {
 	return strings.Join(servers, ",")
 }
 
+func registerJoiningZNodes(
+	topo *topology.ClusterTopology,
+	edition topology.ClusterEdition,
+	target scaleOutTarget,
+) error {
+	conn, err := internal.ConnectZooKeeper(topo.ZooKeeper)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+
+	for _, zpath := range joiningZNodes(topo, edition, target) {
+		if err := internal.EnsureZNode(conn, zpath); err != nil {
+			return fmt.Errorf("create znode %s: %w", zpath, err)
+		}
+	}
+
+	return nil
+}
+
+// joiningZNodes lists the ZNodes scale-out registers for the target alone;
+// cache_list and client_list of the service code are shared with existing nodes.
+func joiningZNodes(
+	topo *topology.ClusterTopology,
+	edition topology.ClusterEdition,
+	target scaleOutTarget,
+) []string {
+	var zpaths []string
+	for _, server := range target.Servers {
+		zpaths = append(zpaths, mappingPath(topo, server, edition))
+	}
+	if edition == topology.EnterpriseEdition {
+		zpaths = append(zpaths, groupListPath(topo, edition, target.Name))
+	}
+	return zpaths
+}
+
 // unregisterRemovedZNodes deletes only the targets' own mappings, unlike
 // unregisterZNodes, which deletes whole address nodes when the cluster is
 // deleted: another service code may map the same address.
