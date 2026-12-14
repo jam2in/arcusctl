@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	metaYML     = "meta.yml"
-	topologyYML = "topology.yml"
+	metaYAML     = "meta.yaml"
+	topologyYAML = "topology.yaml"
 )
 
 type ZKMeta struct {
@@ -44,15 +44,15 @@ func SaveZK(ensembleName string, version string, topologyData []byte) error {
 		return err
 	}
 
-	if err := os.WriteFile(filepath.Join(dir, metaYML), metaData, 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, metaYAML), metaData, 0644); err != nil {
 		return err
 	}
 
-	return os.WriteFile(filepath.Join(dir, topologyYML), topologyData, 0644)
+	return os.WriteFile(filepath.Join(dir, topologyYAML), topologyData, 0644)
 }
 
 func LoadZKMeta(ensembleName string) (*ZKMeta, error) {
-	data, err := os.ReadFile(filepath.Join(zkDir(ensembleName), metaYML))
+	data, err := os.ReadFile(filepath.Join(zkDir(ensembleName), metaYAML))
 	if err != nil {
 		return nil, err
 	}
@@ -66,7 +66,7 @@ func LoadZKMeta(ensembleName string) (*ZKMeta, error) {
 }
 
 func LoadZKTopology(ensembleName string) (*topology.ZKTopology, error) {
-	data, err := os.ReadFile(filepath.Join(zkDir(ensembleName), topologyYML))
+	data, err := os.ReadFile(filepath.Join(zkDir(ensembleName), topologyYAML))
 	if err != nil {
 		return nil, err
 	}
@@ -85,11 +85,11 @@ func SaveZKTopology(ensembleName string, topo *topology.ZKTopology) error {
 		return err
 	}
 
-	return replaceFileAtomically(filepath.Join(zkDir(ensembleName), topologyYML), data)
+	return replaceFileAtomically(filepath.Join(zkDir(ensembleName), topologyYAML), data)
 }
 
 func ZKExists(ensembleName string) bool {
-	_, err := os.Stat(filepath.Join(zkDir(ensembleName), metaYML))
+	_, err := os.Stat(filepath.Join(zkDir(ensembleName), metaYAML))
 	return err == nil
 }
 
@@ -137,7 +137,7 @@ func SaveCluster(
 		return err
 	}
 
-	return os.WriteFile(filepath.Join(dir, topologyYML), topologyData, 0644)
+	return os.WriteFile(filepath.Join(dir, topologyYAML), topologyData, 0644)
 }
 
 func SaveClusterMeta(meta *ClusterMeta) error {
@@ -146,7 +146,7 @@ func SaveClusterMeta(meta *ClusterMeta) error {
 		return err
 	}
 
-	return replaceFileAtomically(filepath.Join(clusterDir(meta.ServiceCode), metaYML), data)
+	return replaceFileAtomically(filepath.Join(clusterDir(meta.ServiceCode), metaYAML), data)
 }
 
 func DeleteCluster(serviceCode string) error {
@@ -154,7 +154,7 @@ func DeleteCluster(serviceCode string) error {
 }
 
 func LoadClusterMeta(serviceCode string) (*ClusterMeta, error) {
-	data, err := os.ReadFile(filepath.Join(clusterDir(serviceCode), metaYML))
+	data, err := os.ReadFile(filepath.Join(clusterDir(serviceCode), metaYAML))
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +168,7 @@ func LoadClusterMeta(serviceCode string) (*ClusterMeta, error) {
 }
 
 func LoadClusterTopology(serviceCode string) (*topology.ClusterTopology, error) {
-	data, err := os.ReadFile(filepath.Join(clusterDir(serviceCode), topologyYML))
+	data, err := os.ReadFile(filepath.Join(clusterDir(serviceCode), topologyYAML))
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +182,7 @@ func LoadClusterTopology(serviceCode string) (*topology.ClusterTopology, error) 
 }
 
 func ClusterExists(serviceCode string) bool {
-	_, err := os.Stat(filepath.Join(clusterDir(serviceCode), metaYML))
+	_, err := os.Stat(filepath.Join(clusterDir(serviceCode), metaYAML))
 	return err == nil
 }
 
@@ -229,7 +229,7 @@ func SaveClusterTopology(serviceCode string, topo *topology.ClusterTopology) err
 		return err
 	}
 
-	return replaceFileAtomically(filepath.Join(clusterDir(serviceCode), topologyYML), data)
+	return replaceFileAtomically(filepath.Join(clusterDir(serviceCode), topologyYAML), data)
 }
 
 func replaceFileAtomically(

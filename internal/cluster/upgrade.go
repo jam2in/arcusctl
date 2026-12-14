@@ -59,7 +59,7 @@ func Upgrade(
 
 	// Nodes already running the target version may still be recorded with an
 	// older one, e.g. after a failed run; record what is running now.
-	// meta.yml is written only after the operator agrees, unless there is
+	// meta.yaml is written only after the operator agrees, unless there is
 	// nothing else to ask about.
 	changing := stepsChangingVersion(steps)
 	if len(changing) == 0 && len(reversed) == 0 {
@@ -142,7 +142,7 @@ func syncMetaForAlreadyUpgradedNodes(
 	for _, step := range steps {
 		address := step.Server.Address
 		if !step.changesVersion() && meta.NodeVersions[address] != version {
-			fmt.Printf("%s already runs %s; recording it in meta.yml (was %s).\n",
+			fmt.Printf("%s already runs %s; recording it in meta.yaml (was %s).\n",
 				address, version, meta.NodeVersions[address])
 			meta.NodeVersions[address] = version
 			changed = true
@@ -153,7 +153,7 @@ func syncMetaForAlreadyUpgradedNodes(
 		return nil
 	}
 	if err := store.SaveClusterMeta(meta); err != nil {
-		return fmt.Errorf("record running versions in meta.yml: %w", err)
+		return fmt.Errorf("record running versions in meta.yaml: %w", err)
 	}
 	return nil
 }

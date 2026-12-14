@@ -21,7 +21,7 @@ func TestSaveZKTopologyReplacesFile(t *testing.T) {
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, topologyYML)
+	path := filepath.Join(dir, topologyYAML)
 	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestSaveClusterTopologyPreservesMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := filepath.Join(clusterDir("test"), topologyYML)
+	target := filepath.Join(clusterDir("test"), topologyYAML)
 	if err := os.Chmod(target, 0600); err != nil {
 		t.Fatal(err)
 	}

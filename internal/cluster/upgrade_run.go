@@ -85,7 +85,7 @@ func (u *upgrader) upgradeNode(step upgradeStep) (err error) {
 	if !running {
 		return fmt.Errorf(
 			"upgrade %s: no running process found by pid file %s on %s, though the cache node responds; "+
-				"check that it was started by arcusctl with version %s recorded in meta.yml",
+				"check that it was started by arcusctl with version %s recorded in meta.yaml",
 			address, pidFile, server.Host(), recordedVersion,
 		)
 	}
@@ -120,12 +120,12 @@ func (u *upgrader) upgradeNode(step upgradeStep) (err error) {
 		return fmt.Errorf("upgrade %s: %w", address, err)
 	}
 
-	// Recording right after start keeps meta.yml matching the binary that runs
+	// Recording right after start keeps meta.yaml matching the binary that runs
 	// even if a later check fails.
 	u.meta.NodeVersions[address] = u.version
 	if err := store.SaveClusterMeta(u.meta); err != nil {
 		return fmt.Errorf(
-			"upgrade %s: started %s but cannot record it in meta.yml: %w; "+
+			"upgrade %s: started %s but cannot record it in meta.yaml: %w; "+
 				"run the same command again to record it",
 			address, u.version, err,
 		)

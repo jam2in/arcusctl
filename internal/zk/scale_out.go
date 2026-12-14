@@ -336,15 +336,15 @@ func recordAddedServer(
 	servers := append(slices.Clone(topo.Servers), server)
 	if err := checkScaleOutMembership(servers, membership); err != nil {
 		return fmt.Errorf(
-			"myid=%d (%s) joined ensemble %q, but membership verification failed before updating topology.yml: %w",
+			"myid=%d (%s) joined ensemble %q, but membership verification failed before updating topology.yaml: %w",
 			server.MyID, server.Address, topo.Name, err,
 		)
 	}
 	if err := saveAddedServer(topo.Name, server); err != nil {
 		return fmt.Errorf(
-			"myid=%d (%s) joined the ensemble, but updating topology.yml failed: %w\n"+
+			"myid=%d (%s) joined the ensemble, but updating topology.yaml failed: %w\n"+
 				"check 'arcusctl zk status %s' and fix the cause of the error.\n"+
-				"If this server is missing from topology.yml, manually copy its full entry from the input YAML "+
+				"If this server is missing from topology.yaml, manually copy its full entry from the input YAML "+
 				"under servers, including any config. Then rerun scale-out with the same YAML file",
 			server.MyID, server.Address, err, topo.Name,
 		)

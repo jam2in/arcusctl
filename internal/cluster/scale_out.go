@@ -247,7 +247,7 @@ func recordAddedTarget(
 		)
 	}
 
-	// meta.yml first: topology.yml never lists a cache node without its version.
+	// meta.yaml first: topology.yaml never lists a cache node without its version.
 	meta, err := store.LoadClusterMeta(topo.ServiceCode)
 	if err != nil {
 		return notRecorded(fmt.Errorf("load stored meta of %q: %w", topo.ServiceCode, err))

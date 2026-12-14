@@ -42,7 +42,7 @@ func TestLoadZKScaleOut(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "scale-out.yml")
+			path := filepath.Join(t.TempDir(), "scale-out.yaml")
 			if err := os.WriteFile(path, []byte(test.input), 0600); err != nil {
 				t.Fatal(err)
 			}
@@ -65,7 +65,7 @@ func TestLoadZKScaleOut(t *testing.T) {
 }
 
 func TestLoadZKScaleOut_MissingFile(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "missing.yml")
+	path := filepath.Join(t.TempDir(), "missing.yaml")
 	got, err := LoadZKScaleOut(path)
 	if got != nil || !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("LoadZKScaleOut() = %v, %v, want nil and os.ErrNotExist", got, err)

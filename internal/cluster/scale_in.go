@@ -235,7 +235,7 @@ func recordRemovedTargets(topo *topology.ClusterTopology, plan scaleInPlan) erro
 	for _, target := range plan.Targets {
 		removed := addressesOf(target.Servers)
 
-		// topology.yml first: topology.yml never lists a cache node without its version.
+		// topology.yaml first: topology.yaml never lists a cache node without its version.
 		stored, err := store.LoadClusterTopology(topo.ServiceCode)
 		if err != nil {
 			return fmt.Errorf("load stored topology of %q: %w", topo.ServiceCode, err)
@@ -253,7 +253,7 @@ func recordRemovedTargets(topo *topology.ClusterTopology, plan scaleInPlan) erro
 		}
 		if err != nil {
 			return fmt.Errorf(
-				"topology.yml is updated, but meta.yml still lists %s; "+
+				"topology.yaml is updated, but meta.yaml still lists %s; "+
 					"remove them from node_versions manually: %w",
 				strings.Join(removed, ", "), err,
 			)

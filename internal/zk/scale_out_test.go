@@ -29,7 +29,7 @@ func TestRecordAddedServerFailure(t *testing.T) {
 	if !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected the original topology error, got %v", err)
 	}
-	for _, want := range []string{"myid=2", "joined the ensemble", "zk status test-ensemble", "topology.yml", "full entry", "same YAML file"} {
+	for _, want := range []string{"myid=2", "joined the ensemble", "zk status test-ensemble", "topology.yaml", "full entry", "same YAML file"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("recovery message missing %q: %v", want, err)
 		}
