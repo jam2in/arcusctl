@@ -19,5 +19,17 @@ servers:
       role: slave
       port: 33533
 
+  - address: 192.0.2.23:11211                    # required (host:port)
+    group:
+      name: g2                                   # required
+      role: master                               # required (master or slave)
+      port: 33533                                # required (replication port)
+
+  - address: 192.0.2.24:11211
+    group:
+      name: g2
+      role: slave
+      port: 33533
+
 globalConfig:
   options: "-t 8 -m 128"                         # memcached command-line arguments

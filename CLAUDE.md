@@ -1,6 +1,6 @@
 # arcusctl
 
-[Arcus](https://github.com/naver/arcus) 캐시 클러스터를 배포·운영하는 Go CLI 도구. ZooKeeper 앙상블과 Arcus 클러스터를 YAML
+[Arcus](https://github.com/naver/arcus) 클러스터를 배포·운영하는 Go CLI 도구. ZooKeeper 앙상블과 Arcus 클러스터를 YAML
 토폴로지로 선언하고, SSH/SCP로 원격 호스트에 배포한다.
 
 ## 빌드 / 검증
@@ -20,11 +20,16 @@ Go 1.25.0. CI는 `.github/workflows/ci.yml`에서 lint → test → build 순으
 arcusctl <resource> <command> [<name>] [flags]
 ```
 
-| resource  | 커맨드                                                                                     |
-|-----------|--------------------------------------------------------------------------------------------|
-| `zk`      | `deploy <version> <topology.yml>`, `start`/`stop`/`delete <name>`, `list`, `status <name>` |
-| `cluster` | 위와 동일 (`<name>`은 servicecode)                                                         |
-| `acl`     | `admin`, `user`, `group` 하위 커맨드 (ZooKeeper SASL/SCRAM ACL 관리)                       |
+| resource | 커맨드 |
+|---|---|
+| `zk` | `deploy <version> <topology.yaml>`, `start`/`stop <ensemble-name> [--myid <myid>]`, `status <ensemble-name>`, `list`, `delete <ensemble-name> [--purge]` |
+| `zk` | `scale-out <ensemble-name> <scale-out.yaml>`, `scale-in <ensemble-name> --myid <myid>[,...] [--purge]` |
+| `cluster` | `deploy <version> <topology.yaml>`, `start`/`stop <servicecode> [options]`, `status <servicecode>`, `list`, `delete <servicecode> [--purge]` |
+| `cluster` | `scale-out <servicecode> <scale-out.yaml>`, `scale-in <servicecode> <target> [--purge]`, `upgrade <servicecode> --version <version> <target>` |
+| `acl` | `admin`, `group`, `user` 하위 커맨드 (ZooKeeper SASL/SCRAM ACL 관리) |
+
+`cluster`의 대상은 Community에서는 `--node <host>:<port>`, Enterprise에서는 `--group <group-name>`으로 지정한다.
+`scale-in`과 `upgrade`는 쉼표로 여러 대상을 받는다. `upgrade`는 `--all`도 지원한다.
 
 전역 플래그: `--verbose/-v`, `--config-file`.
 
@@ -64,11 +69,13 @@ internal/            모든 실제 로직. cmd/에서 로직을 구현하지 않
 
 ```
 ~/.arcusctl/clusters/
-  zk/<ensemble-name>/{meta.yml, topology.yml}
-  arcus/<servicecode>/{meta.yml, topology.yml}
+  zookeeper/<ensemble-name>/{meta.yaml, topology.yaml}
+  arcus/<servicecode>/{meta.yaml, topology.yaml}
 ```
 
-`internal/store`가 관리한다. deploy 시 토폴로지 원본을 그대로 저장해 두고, 이후 커맨드는 이름으로 이걸 읽어 동작한다.
+`internal/store`가 관리한다. `deploy` 시 저장한 `topology.yaml`은 `scale-out`과 `scale-in`으로 구성이 바뀌면 갱신한다.
+`meta.yaml`은 ZooKeeper 앙상블별 버전(`version`) 또는 Arcus 클러스터의 캐시 노드별 버전(`node_versions`)을 기록한다.
+`cluster upgrade`는 버전이 바뀐 캐시 노드의 기록을 갱신한다.
 
 ## 코딩 규약
 
@@ -110,5 +117,8 @@ internal/            모든 실제 로직. cmd/에서 로직을 구현하지 않
 
 ## 문서
 
-`docs/` 아래에 커맨드별 가이드가 있다. 사용자에게 보이는 플래그나 YAML 스키마를 바꾸면 해당 문서와 `zk-sample-topology.yml` /
-`cluster-sample-topology.yml`도 같이 갱신한다.
+사용자에게 보이는 플래그나 YAML 스키마를 바꾸면 `docs/`의 해당 가이드와 `README.md`의 링크를 확인하고 관련 예시도 갱신한다.
+
+- ZooKeeper: `examples/zk-topology.yaml`, `examples/zk-scale-out.yaml`
+- Community: `examples/cluster-community-topology.yaml`, `examples/cluster-community-scale-out.yaml`
+- Enterprise: `examples/cluster-enterprise-topology.yaml`, `examples/cluster-enterprise-scale-out.yaml`

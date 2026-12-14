@@ -1,0 +1,9 @@
+# List only the cache nodes to add. The existing deployment supplies the version and global settings.
+# 192.0.2.0/24 is reserved for documentation. Replace it with addresses from your environment.
+
+servers:
+  - address: 192.0.2.24:11211
+
+  - address: 192.0.2.25:11211
+    config:
+      options: "-m 128 -v"

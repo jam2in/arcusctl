@@ -10,8 +10,8 @@ servers:
   - address: 192.0.2.21:11211                    # required (host:port)
   - address: 192.0.2.22:11211
   - address: 192.0.2.23:11211
-    config:                                      # optional - per-node override
-      options: "-m 128 -v"                       # optional - override global options (-p, -P, -z, -d are not allowed)
+    config:                                      # optional - per-node configuration
+      options: "-m 128 -v"                       # optional - append to global options (-p, -P, -z, -d are not allowed)
 
 globalConfig:
   options: "-t 4 -c 1024 -b 1024 -B auto -m 64" # memcached command-line arguments

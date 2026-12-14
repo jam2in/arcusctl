@@ -9,7 +9,7 @@ servers:
   - myid: 1                                      # required
     address: 192.0.2.11:2181:2888:3888           # required (host:clientPort:quorumPort:electionPort)
     config:                                      # optional - per-node override
-      dataLogDir: /data/zookeeper/txlog-1
+      dataLogDir: /home/arcus/zk/txlog/my-ensemble
 
   - myid: 2
     address: 192.0.2.12:2181:2888:3888
@@ -28,10 +28,10 @@ globalConfig:
   syncLimit: 5
 
   # optional (default: <path>/data/<name>)
-  dataDir: /var/lib/zk/data
+  dataDir: /home/arcus/zk/data/my-ensemble
 
   # optional (default: dataDir)
-  dataLogDir: /var/lib/zk/datalog
+  dataLogDir: /home/arcus/zk/datalog/my-ensemble
 
   # optional - other ZK options (string values only)
   properties:

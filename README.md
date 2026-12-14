@@ -50,18 +50,21 @@ source <(arcusctl completion bash)
 
 처음 사용하는 경우 시작하기 문서에서 실행 환경과 기본 운영 흐름을 먼저 확인하세요.
 
-| 문서                                                  | 내용                                         |
-|-------------------------------------------------------|----------------------------------------------|
-| [시작하기](docs/0-getting-started.md)                 | 실행 환경, 상태 저장 방식 및 기본 운영 흐름  |
-| [ZooKeeper 운영 가이드](docs/1-zk-guide.md)           | ZooKeeper 앙상블 배포 및 관리                |
-| [Arcus 클러스터 운영 가이드](docs/2-cluster-guide.md) | Community 및 Enterprise 클러스터 배포와 관리 |
-| [Arcus ACL 운영 가이드](docs/3-arcus-acl-guide.md)    | ACL 그룹과 사용자 관리                       |
+| 문서                                                  | 내용                                                                           |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------ |
+| [시작하기](docs/0-getting-started.md)                 | 실행 환경, 상태 저장 방식 및 기본 운영 흐름                                    |
+| [ZooKeeper 운영 가이드](docs/1-zk-guide.md)           | ZooKeeper 앙상블 배포 및 확장·축소                                             |
+| [Arcus 클러스터 운영 가이드](docs/2-cluster-guide.md) | Community Edition 및 Enterprise Edition 클러스터 배포, 업그레이드 및 확장·축소 |
+| [Arcus ACL 운영 가이드](docs/3-arcus-acl-guide.md)    | ACL 그룹과 사용자 관리                                                         |
 
 ## 예시 파일
 
-설정 및 토폴로지 파일은 다음 예시를 복사한 뒤 환경에 맞게 수정할 수 있습니다.
+설정, 토폴로지 및 `scale-out` 입력 파일은 다음 예시를 복사한 뒤 환경에 맞게 수정할 수 있습니다.
 
 - [설정 파일](examples/config.yaml)
 - [ZooKeeper 토폴로지](examples/zk-topology.yaml)
+- [ZooKeeper scale-out 입력 파일](examples/zk-scale-out.yaml)
 - [Community 클러스터 토폴로지](examples/cluster-community-topology.yaml)
+- [Community 클러스터 scale-out 입력 파일](examples/cluster-community-scale-out.yaml)
 - [Enterprise 클러스터 토폴로지](examples/cluster-enterprise-topology.yaml)
+- [Enterprise 클러스터 scale-out 입력 파일](examples/cluster-enterprise-scale-out.yaml)

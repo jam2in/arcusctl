@@ -1,0 +1,11 @@
+# List only the ZooKeeper servers to add. The existing deployment supplies the version and global settings.
+# 192.0.2.0/24 is reserved for documentation. Replace it with addresses from your environment.
+
+servers:
+  - myid: 4
+    address: 192.0.2.14:2181:2888:3888
+
+  - myid: 5
+    address: 192.0.2.15:2181:2888:3888
+    config:
+      dataLogDir: /home/arcus/zk/txlog/my-ensemble
