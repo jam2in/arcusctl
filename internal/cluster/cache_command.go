@@ -8,12 +8,10 @@ import (
 )
 
 const (
-	cacheCommandTimeout  = 3
 	cacheCommandTemplate = "echo %s | nc -w %d %s %s 2>&1"
+	cacheCommandTimeout  = 3
 )
 
-// FIXME: runVersion in version.go does the same with a fixed request;
-// replace it with runCacheCommand(server, "version").
 func runCacheCommand(server topology.CacheServer, request string) (string, error) {
 	cmd := fmt.Sprintf(
 		cacheCommandTemplate,

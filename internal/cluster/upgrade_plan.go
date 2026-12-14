@@ -9,6 +9,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
+	"github.com/jam2in/arcusctl/internal"
 	"github.com/jam2in/arcusctl/internal/topology"
 )
 
@@ -72,7 +73,7 @@ func planUpgrade(
 		if probe.Err != nil {
 			unreachable = append(unreachable, fmt.Errorf(
 				"cache node %s is not responding (%s)",
-				probe.Server.Address, rootCause(probe.Err),
+				probe.Server.Address, internal.RootCauseMessage(probe.Err),
 			))
 			continue
 		}

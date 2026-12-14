@@ -40,7 +40,9 @@ For password requirements, see: https://github.com/jam2in/arcusctl/blob/main/doc
 			panic(err)
 		}
 
-		internal.EnsureZPath(conn, internal.ZPATH_ACL_ROOT)
+		if err := internal.EnsureZNode(conn, internal.ZPATH_ACL_ROOT); err != nil {
+			panic(err)
+		}
 		if _, err := conn.Create(internal.ZPATH_ACL_ROOT+"/"+groupName, nil, 0,
 			append(zk.DigestACL(zk.PermAll, adminName, adminPassword),
 				zk.WorldACL(zk.PermRead)...)); err != nil {

@@ -2,6 +2,7 @@ package internal
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -30,7 +31,6 @@ func ConnectZooKeeper(addr string) (*zk.Conn, error) {
 	return conn, err
 }
 
-// FXIME: EnsureZPath와 통합 가능 여부 검토 필요
 func EnsureZNode(conn *zk.Conn, zpath string) error {
 	if zpath == "" || zpath == "/" {
 		return nil
@@ -56,36 +56,6 @@ func EnsureZNode(conn *zk.Conn, zpath string) error {
 		return nil
 	}
 	return err
-}
-
-func EnsureZPath(conn *zk.Conn, zpath string) {
-	if zpath == "" || zpath == "/" {
-		return
-	}
-
-	exists, _, err := conn.Exists(zpath)
-	if err != nil {
-		panic(err)
-	}
-	if exists {
-		if Flags.Verbose {
-			log.Printf("%s exists\n", zpath)
-		}
-		return
-	}
-
-	parent := zpath[:strings.LastIndex(zpath, "/")]
-	if parent != "" {
-		EnsureZPath(conn, zpath)
-	}
-
-	if _, err := conn.Create(zpath, []byte{}, 0, zk.WorldACL(zk.PermAll)); err != nil {
-		panic(err)
-	}
-
-	if Flags.Verbose {
-		log.Printf("%s created\n", zpath)
-	}
 }
 
 func isValidPassword(p string) bool {
@@ -131,7 +101,6 @@ func ReadStdin(msg string, isPassword bool) string {
 	}
 }
 
-// FIXME: ReadStdin와 통합 가능 여부 검토 필요
 func Confirm(prompt string) bool {
 	fmt.Print(prompt)
 	reader := bufio.NewReader(os.Stdin)
@@ -164,4 +133,14 @@ func DeleteZNode(conn *zk.Conn, zpath string) error {
 		return nil
 	}
 	return err
+}
+
+func RootCauseMessage(err error) string {
+	for {
+		cause := errors.Unwrap(err)
+		if cause == nil {
+			return err.Error()
+		}
+		err = cause
+	}
 }

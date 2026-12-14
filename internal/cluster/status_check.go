@@ -1,11 +1,11 @@
 package cluster
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/jam2in/arcusctl/internal"
 	"github.com/jam2in/arcusctl/internal/topology"
 )
 
@@ -122,7 +122,7 @@ func nodeWarningMessages(
 	if probe.Err != nil {
 		messages = append(messages, fmt.Sprintf(
 			"not responding (%s)",
-			rootCause(probe.Err),
+			internal.RootCauseMessage(probe.Err),
 		))
 	}
 
@@ -149,16 +149,6 @@ func nodeWarningMessages(
 	}
 
 	return messages
-}
-
-func rootCause(err error) string {
-	for {
-		cause := errors.Unwrap(err)
-		if cause == nil {
-			return err.Error()
-		}
-		err = cause
-	}
 }
 
 // unexpectedNodeWarnings reports nodes joined in cache_list

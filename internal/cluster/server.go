@@ -194,7 +194,7 @@ func probeCacheServers(
 func probeCacheVersion(
 	server topology.CacheServer,
 ) (string, error) {
-	output, err := runVersion(server)
+	output, err := runCacheCommand(server, "version")
 	if err != nil {
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) && exitErr.ExitCode() == 255 {

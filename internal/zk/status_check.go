@@ -2,12 +2,12 @@ package zk
 
 import (
 	"cmp"
-	"errors"
 	"fmt"
 	"net"
 	"slices"
 	"strconv"
 
+	"github.com/jam2in/arcusctl/internal"
 	"github.com/jam2in/arcusctl/internal/topology"
 )
 
@@ -44,23 +44,19 @@ func checkEnsemble(
 	for _, probe := range probes {
 		status.Servers = append(status.Servers, buildServerStatus(probe))
 
-		_, inMembership := members[probe.MyID]
-		if probe.Err == nil && status.MembershipFound && inMembership {
-			status.Healthy++
-		}
-
 		if probe.Err != nil {
 			warnings = append(warnings, serverWarning{
 				MyID:    probe.MyID,
 				Address: probe.Address,
 				Messages: []string{fmt.Sprintf(
-					"not responding (%s)", rootCause(probe.Err),
+					"not responding (%s)", internal.RootCauseMessage(probe.Err),
 				)},
 			})
 		}
 	}
 
 	if status.MembershipFound {
+		status.Healthy = countHealthyServers(members, probes)
 		warnings = append(warnings, missingMemberWarnings(servers, members)...)
 		warnings = append(warnings, unexpectedMemberWarnings(servers, members)...)
 	}
@@ -179,16 +175,4 @@ func groupByServer(warnings []serverWarning) []serverWarning {
 		grouped = append(grouped, warning)
 	}
 	return grouped
-}
-
-// FIXME: Same as rootCause in internal/cluster/status_check.go.
-// Merge the two into the internal package.
-func rootCause(err error) string {
-	for {
-		cause := errors.Unwrap(err)
-		if cause == nil {
-			return err.Error()
-		}
-		err = cause
-	}
 }

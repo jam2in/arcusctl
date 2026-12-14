@@ -247,32 +247,23 @@ func removeEmptiedInstallations(
 ) error {
 	emptied := emptiedHosts(topo.Servers, plan.Targets)
 
-	var servers []topology.ZKServer
 	var hosts []string
-
 	for _, target := range plan.Targets {
 		host := target.Server.Host()
 		if !slices.Contains(emptied, host) || target.Unreachable {
 			continue
 		}
 
-		servers = append(servers, target.Server)
 		if !slices.Contains(hosts, host) {
 			hosts = append(hosts, host)
 		}
 	}
 
-	// FIXME: removeInstallationDirs takes a whole ZKTopology and a separate ensemble name,
-	// though it only needs the path and hosts; this builds a partial topology to fit it.
-	emptiedTopo := &topology.ZKTopology{
-		Name:    topo.Name,
-		Path:    topo.Path,
-		Servers: servers,
-	}
-	if err := removeInstallationDirs(topo.Name, emptiedTopo, version); err != nil {
+	installPath := zkInstallPath(topo.Path, version)
+	if err := removeInstallationDirs(topo.Name, installPath, hosts); err != nil {
 		return fmt.Errorf("the servers are removed, but removing %s failed;\n"+
 			"rerunning does not retry this step, so remove it manually on %s unless another ensemble uses it: %w",
-			zkInstallPath(topo.Path, version), strings.Join(hosts, ", "), err)
+			installPath, strings.Join(hosts, ", "), err)
 	}
 
 	return nil

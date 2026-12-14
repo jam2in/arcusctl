@@ -50,18 +50,6 @@ func summarizeEnsemble(
 	return summary, serverMessages(warnings)
 }
 
-// FIXME: Same healthy check as checkEnsemble in status_check.go.
-// Move it to healthy.go and use it from both.
-func countHealthyServers(members map[int]member, probes []serverProbe) int {
-	count := 0
-	for _, probe := range probes {
-		if _, inMembership := members[probe.MyID]; inMembership && probe.Err == nil {
-			count++
-		}
-	}
-	return count
-}
-
 func serverMessages(warnings []serverWarning) []string {
 	var messages []string
 	for _, warning := range warnings {

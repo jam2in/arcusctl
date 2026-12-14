@@ -2,7 +2,9 @@ package zk
 
 import (
 	"fmt"
+	"maps"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/jam2in/arcusctl/internal"
@@ -40,7 +42,9 @@ func Delete(ensembleName string, purge bool) error {
 	// If user specified --purge, remove the installation directories on each server.
 	// If the installation directory is shared with another ensemble, it will not be removed.
 	if purge {
-		if err := removeInstallationDirs(ensembleName, topo, meta.Version); err != nil {
+		installPath := zkInstallPath(topo.Path, meta.Version)
+		hosts := slices.Sorted(maps.Keys(hostsMap))
+		if err := removeInstallationDirs(ensembleName, installPath, hosts); err != nil {
 			return err
 		}
 	}
@@ -112,12 +116,11 @@ func removeHostFiles(
 
 func removeInstallationDirs(
 	ensembleName string,
-	topo *topology.ZKTopology,
-	version string,
+	installPath string,
+	hosts []string,
 ) error {
-	installPath := zkInstallPath(topo.Path, version)
 
-	for host := range groupServersByHost(topo.Servers) {
+	for _, host := range hosts {
 		other, err := sharingEnsemble(ensembleName, installPath, host)
 		if err != nil {
 			return err
