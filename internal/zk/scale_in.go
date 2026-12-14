@@ -297,21 +297,3 @@ func printServiceCodeNotice(plan scaleInPlan) {
 		fmt.Printf("  - %s\n", serviceCode)
 	}
 }
-
-func loadClusterZooKeepers() (map[string]string, error) {
-	serviceCodes, err := store.ListCluster()
-	if err != nil {
-		return nil, fmt.Errorf("list Arcus clusters: %w", err)
-	}
-
-	zooKeeperByServiceCode := map[string]string{}
-	for _, serviceCode := range serviceCodes {
-		clusterTopo, err := store.LoadClusterTopology(serviceCode)
-		if err != nil {
-			return nil, fmt.Errorf("load topology of Arcus cluster %q: %w", serviceCode, err)
-		}
-		zooKeeperByServiceCode[serviceCode] = clusterTopo.ZooKeeper
-	}
-
-	return zooKeeperByServiceCode, nil
-}

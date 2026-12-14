@@ -29,15 +29,13 @@ func ScaleOut(serviceCode string, inputPath string) error {
 		return nil
 	}
 
-	if err := printScaleOutPlan(topo, edition, plan); err != nil {
-		return err
-	}
+	printScaleOutPlan(topo, edition, plan)
 	if !internal.Confirm("Proceed with scale-out? (y/N): ") {
 		fmt.Println("Aborted.")
 		return nil
 	}
 
-	if err := installScaleOutArchives(scaleOutServers(plan.Targets), topo.Path, plan.Version, edition); err != nil {
+	if err := installScaleOutArchives(targetServers(plan.Targets), topo.Path, plan.Version, edition); err != nil {
 		return fmt.Errorf("prepare scale-out binaries: %w", err)
 	}
 
@@ -100,8 +98,8 @@ func printScaleOutPlan(
 	topo *topology.ClusterTopology,
 	edition topology.ClusterEdition,
 	plan scaleOutPlan,
-) error {
-	servers := scaleOutServers(plan.Targets)
+) {
+	servers := targetServers(plan.Targets)
 	before := len(topo.Servers)
 	fmt.Printf(
 		"Arcus cluster %q will be scaled out "+
@@ -122,9 +120,7 @@ func printScaleOutPlan(
 		}
 		fmt.Fprintf(w, "%s\t%s\tadd\n", server.Address, installPath)
 	}
-	if err := w.Flush(); err != nil {
-		return fmt.Errorf("print scale-out plan: %w", err)
-	}
+	w.Flush()
 
 	fmt.Println()
 	if len(plan.AlreadyAdded) > 0 {
@@ -135,8 +131,6 @@ func printScaleOutPlan(
 			"misses. Targets are added without a wait between them.",
 	)
 	fmt.Println()
-
-	return nil
 }
 
 func installScaleOutArchives(
@@ -158,7 +152,7 @@ func joinScaleOutTarget(
 	topo *topology.ClusterTopology,
 	edition topology.ClusterEdition,
 	version string,
-	target scaleOutTarget,
+	target scaleTarget,
 ) error {
 	if err := registerJoiningZNodes(topo, edition, target); err != nil {
 		return err
@@ -173,7 +167,7 @@ func startScaleOutTarget(
 	topo *topology.ClusterTopology,
 	edition topology.ClusterEdition,
 	version string,
-	target scaleOutTarget,
+	target scaleTarget,
 ) error {
 	for _, server := range target.Servers {
 		if err := startServerIfNotRunning(topo, version, server); err != nil {
@@ -226,7 +220,7 @@ func waitServersJoined(
 func waitScaleOutTargetReady(
 	topo *topology.ClusterTopology,
 	edition topology.ClusterEdition,
-	target scaleOutTarget,
+	target scaleTarget,
 ) error {
 	if err := waitServersJoined(topo, edition, target.Servers); err != nil {
 		return err
@@ -236,17 +230,13 @@ func waitScaleOutTargetReady(
 		return nil
 	}
 
-	master, slave := target.Servers[0], target.Servers[1]
-	if slave.IsMaster() {
-		master, slave = slave, master
-	}
-	return waitGroupRoles("replication sync", replicationSyncTimeout, master, slave)
+	return waitGroupRoles("replication sync", replicationSyncTimeout, target.Servers[0], target.Servers[1])
 }
 
 func recordAddedTarget(
 	topo *topology.ClusterTopology,
 	version string,
-	target scaleOutTarget,
+	target scaleTarget,
 ) error {
 	notRecorded := func(err error) error {
 		return fmt.Errorf(
@@ -278,6 +268,5 @@ func recordAddedTarget(
 		return notRecorded(fmt.Errorf("save stored topology of %q: %w", topo.ServiceCode, err))
 	}
 
-	topo.Servers = append(topo.Servers, target.Servers...)
 	return nil
 }

@@ -85,39 +85,7 @@ func SaveZKTopology(ensembleName string, topo *topology.ZKTopology) error {
 		return err
 	}
 
-	dir := zkDir(ensembleName)
-	path := filepath.Join(dir, topologyYML)
-	mode := os.FileMode(0644)
-	info, err := os.Stat(path)
-	if err == nil {
-		mode = info.Mode().Perm()
-	} else if !os.IsNotExist(err) {
-		return err
-	}
-
-	tmp, err := os.CreateTemp(dir, ".topology-*.tmp")
-	if err != nil {
-		return err
-	}
-	defer func() {
-		// Cleanup is best effort and must not mask the save error.
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-	}()
-
-	if _, err := tmp.Write(data); err != nil {
-		return fmt.Errorf("write temporary ZooKeeper topology: %w", err)
-	}
-	if err := tmp.Chmod(mode); err != nil {
-		return fmt.Errorf("set temporary ZooKeeper topology permissions: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return fmt.Errorf("sync temporary ZooKeeper topology: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("close temporary ZooKeeper topology: %w", err)
-	}
-	return os.Rename(tmp.Name(), path)
+	return replaceFileAtomically(filepath.Join(zkDir(ensembleName), topologyYML), data)
 }
 
 func ZKExists(ensembleName string) bool {
@@ -178,13 +146,7 @@ func SaveClusterMeta(meta *ClusterMeta) error {
 		return err
 	}
 
-	metaPath := filepath.Join(clusterDir(meta.ServiceCode), metaYML)
-	tmpPath := metaPath + ".tmp"
-	if err := os.WriteFile(tmpPath, data, 0644); err != nil {
-		return err
-	}
-
-	return os.Rename(tmpPath, metaPath)
+	return replaceFileAtomically(filepath.Join(clusterDir(meta.ServiceCode), metaYML), data)
 }
 
 func DeleteCluster(serviceCode string) error {
@@ -267,8 +229,13 @@ func SaveClusterTopology(serviceCode string, topo *topology.ClusterTopology) err
 		return err
 	}
 
-	dir := clusterDir(serviceCode)
-	path := filepath.Join(dir, topologyYML)
+	return replaceFileAtomically(filepath.Join(clusterDir(serviceCode), topologyYML), data)
+}
+
+func replaceFileAtomically(
+	path string,
+	data []byte,
+) error {
 	mode := os.FileMode(0644)
 	info, err := os.Stat(path)
 	if err == nil {
@@ -277,7 +244,7 @@ func SaveClusterTopology(serviceCode string, topo *topology.ClusterTopology) err
 		return err
 	}
 
-	tmp, err := os.CreateTemp(dir, ".topology-*.tmp")
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -288,16 +255,16 @@ func SaveClusterTopology(serviceCode string, topo *topology.ClusterTopology) err
 	}()
 
 	if _, err := tmp.Write(data); err != nil {
-		return fmt.Errorf("write temporary Arcus cluster topology: %w", err)
+		return fmt.Errorf("write temporary file for %s: %w", path, err)
 	}
 	if err := tmp.Chmod(mode); err != nil {
-		return fmt.Errorf("set temporary Arcus cluster topology permissions: %w", err)
+		return fmt.Errorf("set permissions of temporary file for %s: %w", path, err)
 	}
 	if err := tmp.Sync(); err != nil {
-		return fmt.Errorf("sync temporary Arcus cluster topology: %w", err)
+		return fmt.Errorf("sync temporary file for %s: %w", path, err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("close temporary Arcus cluster topology: %w", err)
+		return fmt.Errorf("close temporary file for %s: %w", path, err)
 	}
 	return os.Rename(tmp.Name(), path)
 }

@@ -64,7 +64,7 @@ func TestSelectScaleOutTargets(t *testing.T) {
 				{Address: "a:11211"},
 			},
 			want: scaleOutPlan{
-				Targets: []scaleOutTarget{{
+				Targets: []scaleTarget{{
 					Name:    "a:11211",
 					Servers: []topology.CacheServer{{Address: "a:11211"}},
 				}},
@@ -76,7 +76,7 @@ func TestSelectScaleOutTargets(t *testing.T) {
 			topo:    ee,
 			joining: []topology.CacheServer{g2[1], g2[0]},
 			want: scaleOutPlan{
-				Targets: []scaleOutTarget{{Name: "g2", Servers: g2}},
+				Targets: []scaleTarget{{Name: "g2", Servers: g2}},
 			},
 		},
 		{
@@ -189,7 +189,7 @@ func TestJoiningZNodes(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			topo := scaleOutTestTopology(tt.edition == topology.EnterpriseEdition)
-			got := joiningZNodes(topo, tt.edition, scaleOutTarget{Name: "g2", Servers: tt.servers})
+			got := joiningZNodes(topo, tt.edition, scaleTarget{Name: "g2", Servers: tt.servers})
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("got %v, want %v", got, tt.want)
 			}

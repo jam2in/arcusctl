@@ -70,7 +70,7 @@ func printScaleInPlan(
 	plan scaleInPlan,
 	purge bool,
 ) {
-	servers := scaleInServers(plan.Targets)
+	servers := targetServers(plan.Targets)
 	fmt.Printf(
 		"Arcus cluster %q will be scaled in (edition: %s, cache nodes: %d -> %d)\n\n",
 		topo.ServiceCode, edition, len(topo.Servers), len(topo.Servers)-len(servers),
@@ -136,7 +136,7 @@ func stopRemovedServers(
 	plan scaleInPlan,
 ) error {
 	var others, masters []topology.CacheServer
-	for _, server := range scaleInServers(plan.Targets) {
+	for _, server := range targetServers(plan.Targets) {
 		if plan.Unreachable[server.Host()] {
 			continue
 		}
@@ -209,7 +209,7 @@ func waitRemovedLeftCluster(
 		if err != nil {
 			return err.Error(), nil
 		}
-		for _, server := range scaleInServers(plan.Targets) {
+		for _, server := range targetServers(plan.Targets) {
 			if _, listed := list.Nodes[server.Address]; listed {
 				return server.Address + " still in cache_list", nil
 			}
@@ -270,16 +270,15 @@ func purgeUnusedInstallations(
 	versions map[string]string,
 	plan scaleInPlan,
 ) error {
-	removing := scaleInServers(plan.Targets)
-	remaining := topologyWithout(topo, addressesOf(removing))
-	leaving := &topology.ClusterTopology{Path: topo.Path, Servers: removing}
+	removing := targetServers(plan.Targets)
+	remaining := topologyWithout(topo, addressesOf(removing)).Servers
 
 	for _, host := range distinctHosts(removing) {
 		if plan.Unreachable[host] {
 			continue
 		}
-		inUse := currentInstallPathOnHost(remaining, versions, host)
-		for _, installPath := range currentInstallPathOnHost(leaving, versions, host) {
+		inUse := currentInstallPathOnHost(topo.Path, remaining, versions, host)
+		for _, installPath := range currentInstallPathOnHost(topo.Path, removing, versions, host) {
 			if slices.Contains(inUse, installPath) {
 				fmt.Printf("Skip removing %s on %s: used by a remaining cache node\n", installPath, host)
 				continue

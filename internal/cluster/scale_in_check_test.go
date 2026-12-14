@@ -145,7 +145,7 @@ func TestSelectScaleInTargets(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			plan, err := selectScaleInTargets(tt.topo, tt.edition, tt.nodes, tt.groups)
 			if err == nil {
-				err = checkUnreachableNotListed(scaleInServers(plan.Targets), tt.list, tt.unreachable)
+				err = checkUnreachableNotListed(targetServers(plan.Targets), tt.list, tt.unreachable)
 			}
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("scale-in validation error = %v, wantErr %v", err, tt.wantErr)
@@ -154,7 +154,7 @@ func TestSelectScaleInTargets(t *testing.T) {
 				return
 			}
 
-			got := addresses(scaleInServers(plan.Targets))
+			got := addresses(targetServers(plan.Targets))
 			if !slices.Equal(got, tt.wantServers) {
 				t.Errorf("target cache nodes = %v, want %v", got, tt.wantServers)
 			}

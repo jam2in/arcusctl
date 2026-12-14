@@ -397,7 +397,7 @@ func normalizeZooKeeperAddress(zkAddress string) string {
 func registerJoiningZNodes(
 	topo *topology.ClusterTopology,
 	edition topology.ClusterEdition,
-	target scaleOutTarget,
+	target scaleTarget,
 ) error {
 	conn, err := internal.ConnectZooKeeper(topo.ZooKeeper)
 	if err != nil {
@@ -419,7 +419,7 @@ func registerJoiningZNodes(
 func joiningZNodes(
 	topo *topology.ClusterTopology,
 	edition topology.ClusterEdition,
-	target scaleOutTarget,
+	target scaleTarget,
 ) []string {
 	var zpaths []string
 	for _, server := range target.Servers {

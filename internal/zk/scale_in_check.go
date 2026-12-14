@@ -3,9 +3,7 @@ package zk
 import (
 	"fmt"
 	"maps"
-	"net"
 	"slices"
-	"strings"
 
 	"github.com/jam2in/arcusctl/internal/topology"
 )
@@ -203,29 +201,4 @@ func emptiedHosts(servers []topology.ZKServer, targets []scaleInTarget) []string
 
 	slices.Sort(hosts)
 	return hosts
-}
-
-func serviceCodesUsing(
-	zooKeeperByServiceCode map[string]string,
-	removed []topology.ZKServer,
-) []string {
-	removedAddresses := map[string]bool{}
-	for _, server := range removed {
-		host, clientPort, _, _ := server.ParseAddress()
-		removedAddresses[net.JoinHostPort(host, clientPort)] = true
-	}
-
-	var serviceCodes []string
-	for serviceCode, zooKeeper := range zooKeeperByServiceCode {
-		for _, address := range strings.Split(zooKeeper, ",") {
-			if removedAddresses[strings.TrimSpace(address)] {
-				serviceCodes = append(serviceCodes, serviceCode)
-				break
-			}
-		}
-
-	}
-
-	slices.Sort(serviceCodes)
-	return serviceCodes
 }

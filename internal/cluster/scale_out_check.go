@@ -9,15 +9,9 @@ import (
 	"github.com/jam2in/arcusctl/internal/topology"
 )
 
-// A scale-out target is one community cache node or one enterprise replication group.
-type scaleOutTarget struct {
-	Name    string
-	Servers []topology.CacheServer
-}
-
 type scaleOutPlan struct {
 	Version      string
-	Targets      []scaleOutTarget
+	Targets      []scaleTarget
 	AlreadyAdded []string
 }
 
@@ -60,11 +54,11 @@ func selectScaleOutTargets(
 func groupScaleOutTargets(
 	joining []topology.CacheServer,
 	edition topology.ClusterEdition,
-) []scaleOutTarget {
-	var targets []scaleOutTarget
+) []scaleTarget {
+	var targets []scaleTarget
 	if edition == topology.CommunityEdition {
 		for _, server := range joining {
-			targets = append(targets, scaleOutTarget{
+			targets = append(targets, scaleTarget{
 				Name:    server.Address,
 				Servers: []topology.CacheServer{server},
 			})
@@ -73,7 +67,7 @@ func groupScaleOutTargets(
 	}
 	for _, name := range orderedGroupNames(joining) {
 		servers := serversInGroup(joining, name)
-		targets = append(targets, scaleOutTarget{Name: name, Servers: masterFirst(servers)})
+		targets = append(targets, scaleTarget{Name: name, Servers: masterFirst(servers)})
 	}
 	return targets
 }
@@ -94,14 +88,6 @@ func currentClusterVersion(
 		version = v
 	}
 	return version, nil
-}
-
-func scaleOutServers(targets []scaleOutTarget) []topology.CacheServer {
-	var servers []topology.CacheServer
-	for _, target := range targets {
-		servers = append(servers, target.Servers...)
-	}
-	return servers
 }
 
 func notJoinedReason(list cacheList, servers []topology.CacheServer) string {

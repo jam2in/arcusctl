@@ -8,14 +8,8 @@ import (
 	"github.com/jam2in/arcusctl/internal/topology"
 )
 
-// A scale-in target is one community cache node or one enterprise replication group.
-type scaleInTarget struct {
-	Name    string
-	Servers []topology.CacheServer
-}
-
 type scaleInPlan struct {
-	Targets        []scaleInTarget
+	Targets        []scaleTarget
 	AlreadyRemoved []string
 	CacheList      cacheList
 	Unreachable    map[string]bool
@@ -35,7 +29,7 @@ func planScaleIn(
 	if err != nil {
 		return scaleInPlan{}, err
 	}
-	servers := scaleInServers(plan.Targets)
+	servers := targetServers(plan.Targets)
 	plan.Unreachable = make(map[string]bool)
 	for _, host := range distinctHosts(servers) {
 		reachable, err := ssh.Reachable(host)
@@ -81,7 +75,7 @@ func selectScaleInTargets(
 			continue
 		}
 
-		plan.Targets = append(plan.Targets, scaleInTarget{Name: name, Servers: servers})
+		plan.Targets = append(plan.Targets, scaleTarget{Name: name, Servers: servers})
 		removing += len(servers)
 	}
 	if removing == len(topo.Servers) {
@@ -93,14 +87,6 @@ func selectScaleInTargets(
 	}
 
 	return plan, nil
-}
-
-func scaleInServers(targets []scaleInTarget) []topology.CacheServer {
-	var servers []topology.CacheServer
-	for _, target := range targets {
-		servers = append(servers, target.Servers...)
-	}
-	return servers
 }
 
 // A node we cannot stop must already have left cache_list.

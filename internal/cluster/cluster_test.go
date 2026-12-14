@@ -8,11 +8,8 @@ import (
 )
 
 func TestInstallPathsOnHost(t *testing.T) {
-	topo := &topology.ClusterTopology{
-		Path: "/arcus",
-		Servers: []topology.CacheServer{
-			{Address: "h1:1"}, {Address: "h1:2"}, {Address: "h1:3"}, {Address: "h2:1"},
-		},
+	servers := []topology.CacheServer{
+		{Address: "h1:1"}, {Address: "h1:2"}, {Address: "h1:3"}, {Address: "h2:1"},
 	}
 	nodeVersions := map[string]string{"h1:1": "1.16.1", "h1:2": "1.16.2", "h1:3": "1.16.1", "h2:1": "1.16.1"}
 
@@ -26,7 +23,7 @@ func TestInstallPathsOnHost(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		if got := currentInstallPathOnHost(topo, nodeVersions, test.host); !slices.Equal(got, test.want) {
+		if got := currentInstallPathOnHost("/arcus", servers, nodeVersions, test.host); !slices.Equal(got, test.want) {
 			t.Errorf("currentInstallPathOnHost(%q) = %v, want %v", test.host, got, test.want)
 		}
 	}

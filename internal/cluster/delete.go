@@ -53,7 +53,7 @@ func removeInstallationDirs(
 	nodeVersions map[string]string,
 ) error {
 	for _, host := range distinctHosts(topo.Servers) {
-		for _, installPath := range currentInstallPathOnHost(topo, nodeVersions, host) {
+		for _, installPath := range currentInstallPathOnHost(topo.Path, topo.Servers, nodeVersions, host) {
 			other, err := sharingCluster(serviceCode, installPath, host)
 			if err != nil {
 				return err
