@@ -26,10 +26,10 @@ func validateNodeIDs(myIDs []int) error {
 	seen := map[int]bool{}
 	for _, myID := range myIDs {
 		if myID <= 0 {
-			return fmt.Errorf("--node: myid must be a positive number, got %d", myID)
+			return fmt.Errorf("--myid must be a positive number, got %d", myID)
 		}
 		if seen[myID] {
-			return fmt.Errorf("--node: myid %d is given more than once", myID)
+			return fmt.Errorf("--myid %d is given more than once", myID)
 		}
 		seen[myID] = true
 	}
@@ -130,7 +130,7 @@ func checkMembershipMatchesTopology(
 		if !inMembership && !slices.Contains(myIDs, server.MyID) {
 			return fmt.Errorf(
 				"myid=%d on %s is in the stored topology but not in the ensemble membership;\n"+
-					"check the ensemble with arcusctl zk status, or include myid %d in --node to clean it up",
+					"check the ensemble with arcusctl zk status, or include myid %d in --myid to clean it up",
 				server.MyID, server.Host(), server.MyID,
 			)
 		}
@@ -162,7 +162,7 @@ func checkQuorum(
 		if mode := serverMode(probed[myID]); mode != "leader" && mode != "follower" {
 			return fmt.Errorf(
 				"ZooKeeper myid=%d on %s stays in the ensemble but is not serving;\n"+
-					"start or repair it (see arcusctl zk status), or include myid %d in --node to remove it together",
+					"start or repair it (see arcusctl zk status), or include myid %d in --myid to remove it together",
 				myID, membership.Members[myID].Host, myID,
 			)
 		}

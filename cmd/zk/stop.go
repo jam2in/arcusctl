@@ -6,12 +6,12 @@ import (
 )
 
 var stopCmd = &cobra.Command{
-	Use:   "stop <ensemble-name> [--node <myid>]",
+	Use:   "stop <ensemble-name> [--myid <myid>]",
 	Short: "Stop a ZooKeeper ensemble",
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		ensembleName := args[0]
-		myID, _ := cmd.Flags().GetInt("node")
+		myID, _ := cmd.Flags().GetInt("myid")
 
 		if err := zk.Stop(ensembleName, myID); err != nil {
 			panic(err)
@@ -20,5 +20,5 @@ var stopCmd = &cobra.Command{
 }
 
 func init() {
-	stopCmd.Flags().Int("node", 0, "myid of the specific node to stop")
+	stopCmd.Flags().Int("myid", 0, "myid of the ZooKeeper server to stop")
 }

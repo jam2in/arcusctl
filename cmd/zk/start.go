@@ -6,12 +6,12 @@ import (
 )
 
 var startCmd = &cobra.Command{
-	Use:   "start <ensemble-name> [--node <myid>]",
+	Use:   "start <ensemble-name> [--myid <myid>]",
 	Short: "Start a ZooKeeper ensemble",
 	Args:  cobra.ExactArgs(1),
 	Run: func(cmd *cobra.Command, args []string) {
 		ensembleName := args[0]
-		myID, _ := cmd.Flags().GetInt("node")
+		myID, _ := cmd.Flags().GetInt("myid")
 
 		if err := zk.Start(ensembleName, myID); err != nil {
 			panic(err)
@@ -20,5 +20,5 @@ var startCmd = &cobra.Command{
 }
 
 func init() {
-	startCmd.Flags().Int("node", 0, "myid of the specific node to start")
+	startCmd.Flags().Int("myid", 0, "myid of the ZooKeeper server to start")
 }
