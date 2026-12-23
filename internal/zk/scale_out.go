@@ -354,23 +354,10 @@ func recordAddedServer(
 	return nil
 }
 
-func printScaleOutServiceCodeNotice(previous, current []topology.ZKServer) {
-	fmt.Printf("\nTo use the new servers, update the ZooKeeper address of Arcus clusters using this ensemble to %s.\n",
-		clientAddresses(current))
-
-	zooKeeperByServiceCode, err := loadClusterZooKeepers()
-	if err != nil {
-		fmt.Printf("Could not check which deployed Arcus clusters use this ensemble: %v\n", err)
-		return
-	}
-
-	serviceCodes := serviceCodesUsing(zooKeeperByServiceCode, previous)
-	if len(serviceCodes) == 0 {
-		fmt.Println("No Arcus cluster deployed by arcusctl uses this ensemble.")
-		return
-	}
-	fmt.Println("Arcus clusters deployed by arcusctl that use this ensemble:")
-	for _, serviceCode := range serviceCodes {
-		fmt.Printf("  - %s\n", serviceCode)
-	}
+func printScaleOutServiceCodeNotice(
+	previous []topology.ZKServer,
+	current []topology.ZKServer,
+) {
+	fmt.Printf("\nCurrent ZooKeeper addresses: %s\n", clientAddresses(current))
+	printSyncZKNotice(previous)
 }

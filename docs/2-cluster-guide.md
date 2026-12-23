@@ -30,6 +30,7 @@ ZooKeeper 준비 -> 토폴로지 작성 -> deploy -> start -> status / list -> (
 | `arcusctl cluster scale-in <servicecode> <target> [--purge]`          | 캐시 노드 또는 그룹 제거                                 |
 | `arcusctl cluster stop <servicecode> [options]`                       | 클러스터 내 캐시 노드 중지                               |
 | `arcusctl cluster delete <servicecode> [--purge]`                     | 클러스터 등록 정보 삭제 및 선택적으로 설치 디렉터리 삭제 |
+| `arcusctl cluster sync-zk <servicecode>[,...]`                        | ZooKeeper 앙상블 구성에 맞춰 저장된 접속 주소 갱신       |
 
 ## 토폴로지 작성
 
@@ -759,6 +760,61 @@ Proceed with scale-in? (y/N):
 
 - 토폴로지만 갱신된 경우 오류에 표시된 주소를 `meta.yaml`의 `node_versions`에서 제거하세요.
 - 설치 디렉터리 삭제만 실패한 경우 다른 클러스터가 사용하지 않는지 확인한 뒤 직접 삭제하세요.
+
+## `cluster sync-zk`
+
+현재 ZooKeeper 앙상블 구성에 맞춰 Arcus 클러스터에 저장된 ZooKeeper 접속 주소를 갱신합니다.
+
+### 명령 형식
+
+```sh
+arcusctl cluster sync-zk <servicecode>[,...]
+```
+
+여러 클러스터를 지정할 때는 서비스 코드를 쉼표로 구분합니다. 빈 값이나 중복된 서비스 코드는 허용하지 않습니다.
+
+### 실행 예시
+
+```sh
+arcusctl cluster sync-zk my-cluster
+arcusctl cluster sync-zk my-cluster,my-repl-cluster
+```
+
+두 클러스터 중 `my-cluster`에만 접속 주소 두 개가 추가되는 경우 다음과 같이 표시합니다.
+
+```text
+SERVICECODE      ACTION  ADDED                             REMOVED
+my-cluster       update  192.0.2.14:2181, 192.0.2.15:2181  -
+my-repl-cluster  skip    -                                 -
+
+Proceed with sync-zk? (y/N):
+```
+
+`update` 행에는 추가할 주소(`ADDED`)와 제거할 주소(`REMOVED`)만 표시합니다.
+이미 접속 주소가 일치하는 클러스터는 표 아래에 `skip`으로 표시합니다.
+
+### 동작 순서
+
+1. 각 클러스터의 `topology.yaml`에 저장된 `zookeeper` 주소로 접속하여 클러스터 등록 여부와 현재 앙상블 구성을 확인합니다.
+2. 접속 주소가 동일한 클러스터는 건너뜁니다. 주소 순서만 다른 경우도 동일하게 처리합니다.
+3. 변경할 클러스터가 있으면 각 클러스터의 변경 내용을 표시하고 한 번만 확인을 받습니다.
+4. 승인하면 입력한 순서대로 각 클러스터의 `topology.yaml`에서 `zookeeper` 값을 갱신합니다.
+
+> [!NOTE]
+> `cluster sync-zk`는 운영 장비에 저장된 `topology.yaml`만 갱신합니다.
+> 실행 중인 캐시 노드의 ZooKeeper 접속 주소를 직접 변경하지 않으며,
+> 갱신된 주소는 이후 캐시 노드를 시작할 때 사용됩니다.
+
+### 실패 시 확인
+
+사전 확인 중 오류가 발생하면 파일을 변경하지 않고 즉시 중단합니다.
+저장된 ZooKeeper 접속 주소로 앙상블에 접속할 수 없다면
+`<home>/clusters/arcus/<servicecode>/topology.yaml`의 `zookeeper` 값을
+현재 앙상블의 접속 가능한 주소로 수정한 뒤 다시 실행하세요.
+
+저장 중 오류가 발생하면 이미 갱신한 파일은 유지하고 나머지 작업을 중단합니다.
+완료, 실패, 미처리 목록을 확인하고 원인을 해결한 뒤 같은 명령을 다시 실행하세요.
+현재 앙상블과 접속 주소가 일치하는 클러스터는 건너뜁니다.
 
 ## `cluster delete`
 

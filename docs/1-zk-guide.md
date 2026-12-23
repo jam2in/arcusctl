@@ -391,10 +391,7 @@ Proceed with scale-out? (y/N):
 
 1. 모든 대상 호스트에 ZooKeeper를 설치합니다. 그사이 앙상블 구성이 바뀌면 작업을 중단합니다.
 2. `myid` 순으로 한 대씩 시작하고 앙상블에 추가합니다. 편입을 확인할 때마다 `topology.yaml`을 갱신합니다.
-
-> [!IMPORTANT]
-> `zk scale-out`과 `zk scale-in`은 캐시 노드의 ZooKeeper 접속 주소를 변경하지 않습니다.
-> 작업 후 안내된 클러스터에서 현재 접속 주소와 재시작에 사용할 `topology.yaml`의 `zookeeper` 값을 확인하고 필요하면 갱신하세요.
+3. 작업 완료 후 안내된 [cluster sync-zk](2-cluster-guide.md#cluster-sync-zk) 명령을 실행하여 대상 클러스터의 ZooKeeper 접속 주소를 한 번에 갱신하세요.
 
 ### 실패 시 확인
 
@@ -460,7 +457,7 @@ Proceed with scale-in? (y/N):
 
 1. 지정한 대상을 앙상블에서 한꺼번에 제외합니다.
 2. 제외를 확인한 뒤 접근 가능한 ZooKeeper 서버를 중지하고 저장된 토폴로지를 갱신합니다.
-3. 작업 후 [캐시 노드의 ZooKeeper 접속 주소](#zk-scale-out)를 확인하세요.
+3. 작업 완료 후 안내된 [cluster sync-zk](2-cluster-guide.md#cluster-sync-zk) 명령을 실행하여 대상 클러스터의 ZooKeeper 접속 주소를 한 번에 갱신하세요.
 
 `--purge`로 원격 장비에서 제거되는 경로는 다음과 같습니다.
 

@@ -52,14 +52,31 @@ func (l cacheList) uniqueNodes() []cacheNode {
 	return nodes
 }
 
-func clusterExistsInZK(zkAddress string, serviceCode string, edition topology.ClusterEdition) (bool, error) {
+func clusterExistsInZK(
+	zkAddress string,
+	serviceCode string,
+	edition topology.ClusterEdition,
+) (bool, error) {
 	conn, err := internal.ConnectZooKeeper(zkAddress)
 	if err != nil {
 		return false, fmt.Errorf("connect to ZooKeeper: %w", err)
 	}
 	defer conn.Close()
 
-	serviceCodePath := path.Join(rootForEdition(edition), internal.ZPATH_CACHE_LIST, serviceCode)
+	return clusterExistsInZKWith(conn, serviceCode, edition)
+}
+
+func clusterExistsInZKWith(
+	conn *zk.Conn,
+	serviceCode string,
+	edition topology.ClusterEdition,
+) (bool, error) {
+	serviceCodePath := path.Join(
+		rootForEdition(edition),
+		internal.ZPATH_CACHE_LIST,
+		serviceCode,
+	)
+
 	exists, _, err := conn.Exists(serviceCodePath)
 	if err != nil {
 		return false, fmt.Errorf("check service code %q in ZooKeeper: %w", serviceCode, err)

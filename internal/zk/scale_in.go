@@ -62,7 +62,7 @@ func ScaleIn(ensembleName string, myIDs []int, purge bool) error {
 	}
 
 	fmt.Printf("ZooKeeper ensemble %q scaled in.\n", ensembleName)
-	printServiceCodeNotice(plan)
+	printScaleInServiceCodeNotice(plan)
 	return nil
 }
 
@@ -269,7 +269,7 @@ func removeEmptiedInstallations(
 	return nil
 }
 
-func printServiceCodeNotice(plan scaleInPlan) {
+func printScaleInServiceCodeNotice(plan scaleInPlan) {
 	var removed []topology.ZKServer
 	var addresses []string
 	for _, target := range plan.Targets {
@@ -278,22 +278,6 @@ func printServiceCodeNotice(plan scaleInPlan) {
 		addresses = append(addresses, net.JoinHostPort(host, clientPort))
 	}
 
-	fmt.Printf("\nUpdate the ZooKeeper address of every Arcus cluster that lists %s.\n",
-		strings.Join(addresses, ", "))
-
-	zooKeeperByServiceCode, err := loadClusterZooKeepers()
-	if err != nil {
-		fmt.Printf("Could not check which deployed Arcus clusters use them: %v\n", err)
-		return
-	}
-
-	serviceCodes := serviceCodesUsing(zooKeeperByServiceCode, removed)
-	if len(serviceCodes) == 0 {
-		fmt.Println("No Arcus cluster deployed by arcusctl uses them.")
-		return
-	}
-	fmt.Println("Arcus clusters deployed by arcusctl that use them:")
-	for _, serviceCode := range serviceCodes {
-		fmt.Printf("  - %s\n", serviceCode)
-	}
+	fmt.Printf("\nRemoved ZooKeeper addresses: %s\n", strings.Join(addresses, ", "))
+	printSyncZKNotice(removed)
 }
