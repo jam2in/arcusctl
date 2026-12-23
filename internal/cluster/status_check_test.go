@@ -33,7 +33,7 @@ func TestCheckCluster(t *testing.T) {
 			name:    "probe identities and order determine rows independently of topology order",
 			servers: []topology.CacheServer{{Address: first}, {Address: second}},
 			list: cacheList{Nodes: map[string]cacheNode{
-				first: {Address: first}, second: {Address: second},
+				first: {IPAddress: first}, second: {IPAddress: second},
 			}},
 			probes: []cacheProbe{
 				{Server: topology.CacheServer{Address: second}, Version: "1.17.0"},
@@ -66,7 +66,7 @@ func TestCheckCluster(t *testing.T) {
 			name:    "joined but unresponsive node is not healthy",
 			servers: []topology.CacheServer{{Address: first}},
 			list: cacheList{Nodes: map[string]cacheNode{
-				first: {Address: first},
+				first: {IPAddress: first},
 			}},
 			probes: []cacheProbe{{Server: topology.CacheServer{Address: first}, Err: io.EOF}},
 			want: clusterStatus{
@@ -128,8 +128,8 @@ func TestCheckCluster(t *testing.T) {
 				{Address: first, Group: &topology.GroupInfo{Name: "g1", Role: "master"}},
 			},
 			list: cacheList{Unregistered: true, Nodes: map[string]cacheNode{
-				first:  {Address: first, Group: "g1", Role: "slave"},
-				second: {Address: second, Group: "g2", Role: "master"},
+				first:  {IPAddress: first, Group: "g1", Role: "slave"},
+				second: {IPAddress: second, Group: "g2", Role: "master"},
 			}},
 			cacheListErr: cacheListErr,
 			probes:       []cacheProbe{{Server: grouped(first, "g1", "master"), Version: "0.12.1-E"}},
@@ -160,7 +160,7 @@ func TestCheckCluster(t *testing.T) {
 			name:    "extra nodes only produce sorted warnings and do not affect rows or healthy count",
 			servers: []topology.CacheServer{{Address: first}},
 			list: cacheList{Nodes: map[string]cacheNode{
-				third: {Address: third}, first: {Address: first}, second: {Address: second},
+				third: {IPAddress: third}, first: {IPAddress: first}, second: {IPAddress: second},
 			}},
 			probes: []cacheProbe{{Server: topology.CacheServer{Address: first}, Version: "1.16.1"}},
 			want: clusterStatus{
@@ -182,8 +182,8 @@ func TestCheckCluster(t *testing.T) {
 				{Address: second, Group: &topology.GroupInfo{Name: "g2", Role: "slave"}},
 			},
 			list: cacheList{Nodes: map[string]cacheNode{
-				first:  {Address: first, Group: "g2", Role: "slave"},
-				second: {Address: second, Group: "g2", Role: "master"},
+				first:  {IPAddress: first, Group: "g2", Role: "slave"},
+				second: {IPAddress: second, Group: "g2", Role: "master"},
 			}},
 			probes: []cacheProbe{
 				{Server: grouped(first, "g2", "master"), Version: "0.12.1-E"},
@@ -206,7 +206,7 @@ func TestCheckCluster(t *testing.T) {
 			name:    "declared node warnings follow topology order before extra nodes",
 			servers: []topology.CacheServer{{Address: second}, {Address: first}},
 			list: cacheList{Nodes: map[string]cacheNode{
-				third: {Address: third}, first: {Address: first}, second: {Address: second},
+				third: {IPAddress: third}, first: {IPAddress: first}, second: {IPAddress: second},
 			}},
 			probes: []cacheProbe{
 				{Server: topology.CacheServer{Address: second}, Err: io.EOF},
@@ -226,13 +226,37 @@ func TestCheckCluster(t *testing.T) {
 			},
 		},
 		{
+			name:    "host name topology matches cache_list entries by their host names",
+			servers: []topology.CacheServer{{Address: "cache01:11211"}, {Address: "cache02:11211"}},
+			list: newCacheList(
+				cacheNode{IPAddress: first, HostnameAddress: "cache01:11211"},
+				cacheNode{IPAddress: second, HostnameAddress: "cache02:11211"},
+				cacheNode{IPAddress: third, HostnameAddress: "cache03:11211"},
+			),
+			probes: []cacheProbe{
+				{Server: topology.CacheServer{Address: "cache01:11211"}, Version: "1.16.1"},
+				{Server: topology.CacheServer{Address: "cache02:11211"}, Version: "1.16.1"},
+			},
+			want: clusterStatus{
+				CacheListFound: true,
+				Healthy:        2,
+				Nodes: []nodeStatus{
+					{Address: "cache01:11211", Group: "-", Role: "-", Version: "1.16.1", ZK: "joined"},
+					{Address: "cache02:11211", Group: "-", Role: "-", Version: "1.16.1", ZK: "joined"},
+				},
+				NodeWarnings: []nodeWarning{
+					{Address: third, Messages: []string{"joined in cache_list but not in the stored topology"}},
+				},
+			},
+		},
+		{
 			name: "extra enterprise node keeps group and role in its warning",
 			servers: []topology.CacheServer{
 				{Address: first, Group: &topology.GroupInfo{Name: "g1", Role: "master"}},
 			},
 			list: cacheList{Nodes: map[string]cacheNode{
-				first:  {Address: first, Group: "g1", Role: "master"},
-				second: {Address: second, Group: "g2", Role: "slave"},
+				first:  {IPAddress: first, Group: "g1", Role: "master"},
+				second: {IPAddress: second, Group: "g2", Role: "slave"},
 			}},
 			probes: []cacheProbe{{Server: grouped(first, "g1", "master"), Version: "0.12.1-E"}},
 			want: clusterStatus{
@@ -362,4 +386,12 @@ func TestNodeWarningMessages(t *testing.T) {
 			}
 		})
 	}
+}
+
+func newCacheList(nodes ...cacheNode) cacheList {
+	var list cacheList
+	for _, node := range nodes {
+		list.add(node)
+	}
+	return list
 }

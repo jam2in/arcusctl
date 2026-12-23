@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"path"
 	"slices"
 	"sort"
@@ -15,14 +16,40 @@ import (
 )
 
 type cacheNode struct {
-	Address string
-	Group   string
-	Role    string
+	IPAddress       string
+	HostnameAddress string
+	Group           string
+	Role            string
 }
 
 type cacheList struct {
 	Nodes        map[string]cacheNode
 	Unregistered bool
+}
+
+func (l *cacheList) add(node cacheNode) {
+	if l.Nodes == nil {
+		l.Nodes = make(map[string]cacheNode)
+	}
+	l.Nodes[node.IPAddress] = node
+	// A cache node finds its cache_server_mapping by the same
+	// <hostname>:<port>, so this matches a host name topology address.
+	if node.HostnameAddress == "" {
+		return
+	}
+	if _, taken := l.Nodes[node.HostnameAddress]; !taken {
+		l.Nodes[node.HostnameAddress] = node
+	}
+}
+
+func (l cacheList) uniqueNodes() []cacheNode {
+	nodes := make([]cacheNode, 0, len(l.Nodes))
+	for key, node := range l.Nodes {
+		if key == node.IPAddress {
+			nodes = append(nodes, node)
+		}
+	}
+	return nodes
 }
 
 func clusterExistsInZK(zkAddress string, serviceCode string, edition topology.ClusterEdition) (bool, error) {
@@ -240,7 +267,7 @@ func readCacheNodes(
 			return result, err
 		}
 
-		result.Nodes[node.Address] = node
+		result.add(node)
 	}
 
 	return result, nil
@@ -287,10 +314,12 @@ func parseCacheNode(
 		)
 	}
 
-	port, _, _ := strings.Cut(address[colon+1:], "-")
-	address = address[:colon+1] + port
-
-	node.Address = address
+	// The name ends with "<ip>:<port>-<hostname>"; the hostname may contain "-".
+	port, hostname, _ := strings.Cut(address[colon+1:], "-")
+	node.IPAddress = address[:colon+1] + port
+	if hostname != "" {
+		node.HostnameAddress = net.JoinHostPort(hostname, port)
+	}
 
 	return node, nil
 }
