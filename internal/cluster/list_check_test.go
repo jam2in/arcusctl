@@ -58,7 +58,7 @@ func TestSummarizeCluster(t *testing.T) {
 			servers: communityServers,
 			edition: topology.CommunityEdition,
 			list: cacheList{Nodes: map[string]cacheNode{
-				first: {Address: first}, second: {Address: second},
+				first: {IPAddress: first}, second: {IPAddress: second},
 			}},
 			want: summary("community", "2/3", "-"),
 		},
@@ -67,7 +67,7 @@ func TestSummarizeCluster(t *testing.T) {
 			servers: communityServers,
 			edition: topology.CommunityEdition,
 			list: cacheList{Nodes: map[string]cacheNode{
-				first: {Address: first}, extra: {Address: extra},
+				first: {IPAddress: first}, extra: {IPAddress: extra},
 			}},
 			want: summary("community", "1/3", "-"),
 			wantMessages: []string{
@@ -87,8 +87,8 @@ func TestSummarizeCluster(t *testing.T) {
 			servers: enterpriseServers,
 			edition: topology.EnterpriseEdition,
 			list: cacheList{Nodes: map[string]cacheNode{
-				first:  {Address: first, Group: "g1", Role: "master"},
-				second: {Address: second, Group: "g1", Role: "slave"},
+				first:  {IPAddress: first, Group: "g1", Role: "master"},
+				second: {IPAddress: second, Group: "g1", Role: "slave"},
 			}},
 			want: summary("enterprise", "2/3", "1/2"),
 		},

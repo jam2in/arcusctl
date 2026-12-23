@@ -163,10 +163,11 @@ func unexpectedNodeWarnings(
 	}
 
 	var warnings []nodeWarning
-	for address, entry := range list.Nodes {
-		if expected[address] {
+	for _, entry := range list.uniqueNodes() {
+		if expected[entry.IPAddress] || expected[entry.HostnameAddress] {
 			continue
 		}
+		address := entry.IPAddress
 
 		message := "joined in cache_list but not in the stored topology"
 		if entry.Group != "" {

@@ -18,7 +18,7 @@ func TestSelectScaleInTargets(t *testing.T) {
 	listed := func(roles map[string]string) cacheList {
 		nodes := map[string]cacheNode{}
 		for address, role := range roles {
-			nodes[address] = cacheNode{Address: address, Role: role}
+			nodes[address] = cacheNode{IPAddress: address, Role: role}
 		}
 		return cacheList{Nodes: nodes}
 	}
