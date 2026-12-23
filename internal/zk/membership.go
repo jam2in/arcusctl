@@ -3,7 +3,9 @@ package zk
 import (
 	"bufio"
 	"fmt"
+	"maps"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +35,20 @@ type member struct {
 	ElectionPort string
 	ClientHost   string
 	ClientPort   string
+}
+
+func (m membershipSnapshot) clientAddresses() string {
+	addresses := make([]string, 0, len(m.Members))
+
+	for _, myID := range slices.Sorted(maps.Keys(m.Members)) {
+		member := m.Members[myID]
+		addresses = append(addresses, net.JoinHostPort(
+			member.ClientHost,
+			member.ClientPort,
+		))
+	}
+
+	return strings.Join(addresses, ",")
 }
 
 func (m member) matchesServer(server topology.ZKServer) bool {
@@ -264,8 +280,6 @@ func parseMembershipConfig(text string) (membershipSnapshot, error) {
 	}, nil
 }
 
-// readMembership reads the membership after syncing with the leader so that
-// a lagging follower cannot return a stale configuration.
 func readMembership(servers []topology.ZKServer) (membershipSnapshot, error) {
 	if len(servers) == 0 {
 		return membershipSnapshot{}, fmt.Errorf("no ZooKeeper servers in topology")
@@ -281,26 +295,47 @@ func readMembership(servers []topology.ZKServer) (membershipSnapshot, error) {
 	}
 	defer conn.Close()
 
+	membership, err := readMembershipWith(conn)
+	if err != nil {
+		return membershipSnapshot{}, fmt.Errorf(
+			"read membership from ZooKeeper %s: %w", address, err,
+		)
+	}
+	return membership, nil
+}
+
+// readMembershipWith reads the membership after syncing with the leader so that
+// a lagging follower cannot return a stale configuration.
+func readMembershipWith(conn *zk.Conn) (membershipSnapshot, error) {
 	if _, err := conn.Sync(membershipConfigPath); err != nil {
 		return membershipSnapshot{}, fmt.Errorf(
-			"sync %s with ZooKeeper %s; check ensemble connectivity and quorum: %w",
-			membershipConfigPath, address, err,
+			"sync %s; check ensemble connectivity and quorum: %w",
+			membershipConfigPath, err,
 		)
 	}
 
 	text, err := readMembershipConfig(conn)
 	if err != nil {
 		return membershipSnapshot{}, fmt.Errorf(
-			"read %s from ZooKeeper %s; check ensemble connectivity and quorum: %w",
-			membershipConfigPath, address, err,
+			"read %s; check ensemble connectivity and quorum: %w",
+			membershipConfigPath, err,
 		)
 	}
 
 	membership, err := parseMembershipConfig(text)
 	if err != nil {
-		return membershipSnapshot{}, fmt.Errorf("parse membership from %s: %w", address, err)
+		return membershipSnapshot{}, fmt.Errorf("parse membership: %w", err)
 	}
 	return membership, nil
+}
+
+func ReadClientAddresses(conn *zk.Conn) (string, error) {
+	membership, err := readMembershipWith(conn)
+	if err != nil {
+		return "", err
+	}
+
+	return membership.clientAddresses(), nil
 }
 
 // clientAddresses joins the client addresses of the servers into a connection string.

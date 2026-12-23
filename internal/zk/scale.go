@@ -51,3 +51,20 @@ func serviceCodesUsing(
 	slices.Sort(serviceCodes)
 	return serviceCodes
 }
+
+func printSyncZKNotice(servers []topology.ZKServer) {
+	zooKeeperByServiceCode, err := loadClusterZooKeepers()
+	if err != nil {
+		fmt.Printf("Could not check which Arcus clusters require sync-zk: %v\n", err)
+		return
+	}
+
+	serviceCodes := serviceCodesUsing(zooKeeperByServiceCode, servers)
+	if len(serviceCodes) == 0 {
+		fmt.Println("No matching Arcus clusters deployed by arcusctl were found.")
+		return
+	}
+
+	fmt.Println("To update the saved ZooKeeper addresses, run:")
+	fmt.Printf("  arcusctl cluster sync-zk %s\n", strings.Join(serviceCodes, ","))
+}
