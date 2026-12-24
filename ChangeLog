@@ -1,3 +1,38 @@
+# 2026-12-24 [version v0.2.0]
+## 🐣 New Features
+  - Add `zk` commands to deploy and manage ZooKeeper ensembles.
+    - `deploy`, `start`, `stop`, `status`, `list`, `delete`
+    - `scale-out`, `scale-in`
+  - Add `cluster` commands to deploy and manage Arcus clusters.
+    - `deploy`, `start`, `stop`, `status`, `list`, `delete`
+    - `scale-out`, `scale-in`, `upgrade`, `sync-zk`
+  - Support both Community and Enterprise editions of Arcus.
+  - Support YAML-based topology configuration for deployment and scaling.
+  - Add the `home` configuration option to customize the storage location
+    for deployment metadata and archives.
+
+## 🔧 Enhancements
+  - Use OpenSSH for remote command execution and file transfers.
+  - Display ZooKeeper client logs only when `--verbose` is enabled.
+
+## 🐛 Bug Fixes
+  - Set the default ZooKeeper address to `localhost:2181` for ACL commands.
+
+## 📝 Documentation
+  - Add a getting started guide.
+  - Add ZooKeeper ensemble and Arcus cluster management guides.
+  - Update the Arcus ACL guide.
+  - Add configuration and topology examples.
+
+## ✅ Testing
+  - Add unit tests for topology validation, deployment metadata,
+    SSH operations, and cluster management.
+  - Update the CI workflow to use golangci-lint-action.
+
+## ⬆️ Dependency Upgrades
+  - Upgrade Go from 1.24.6 to 1.25.0.
+  - Upgrade golang.org/x/term from v0.35.0 to v0.42.0.
+
 # 2026-01-14 [version v0.1.1]
 ## 📝 Documentation
   - Add help string(`-h`) to each command.
